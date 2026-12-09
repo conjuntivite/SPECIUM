@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CameraView3D } from '@/components/map/CameraView3D'
 import { PixelPreview } from '@/components/map/PixelPreview'
 import {
-  RESOLUTIONS, SENSORS, SIM_LIMITS, TILT_LIMITS, autoTilt, coverageOf, focalForAngle, simulate, simulationOf, verticalAngle,
+  RESOLUTIONS, SENSORS, SIM_LIMITS, TILT_LIMITS, autoTilt, coverageOf, focalForAngle, simulate, simulationOf, verticalAngle, zoomOf,
 } from '@/lib/coverage'
 
 const resolutionLabel = (resolution) => RESOLUTIONS.find(([width]) => width === resolution)?.[1] ?? `${resolution} px`
@@ -92,13 +92,17 @@ export function CameraSimulationDialog({ marker, defaultResolution, lens = {}, i
   const [cameras, setCameras] = useState(null) // null = carregando
   const [loadError, setLoadError] = useState('')
 
+  // Varifocal/PTZ: o zoom (focal) é escolhido aqui dentro da faixa da ficha e muda o ângulo.
+  const zoom = zoomOf(lens)
+  const zoomFocal = zoom ? draft.focal ?? zoom.focalAt(sim.angle) : null
+  const angle = zoom ? zoom.angleAt(zoomFocal) : sim.angle
   const tilt = draft.tilt ?? autoTilt(draft.height, draft.targetDistance)
-  const result = simulate({ resolution: sim.resolution, angle: sim.angle, height: draft.height, targetDistance: draft.targetDistance })
-  const focal = lens.focal ?? focalForAngle(sim.angle, Object.fromEntries(SENSORS)[sim.sensor])
+  const result = simulate({ resolution: sim.resolution, angle, height: draft.height, targetDistance: draft.targetDistance })
+  const focal = zoomFocal ?? lens.focal ?? focalForAngle(sim.angle, Object.fromEntries(SENSORS)[sim.sensor])
   const current = cameras?.find((p) => productTitle(p) === itemTitle)
 
   const open = () => {
-    setDraft(saved)
+    setDraft({ ...saved, focal: null })
     setTargetBearing(saved.heading)
     setLoadError('')
     loadCameras().then(setCameras).catch((err) => { setCameras([]); setLoadError(err.message || 'Erro ao buscar as câmeras cadastradas.') })
@@ -122,9 +126,15 @@ export function CameraSimulationDialog({ marker, defaultResolution, lens = {}, i
         </DialogHeader>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
+            {lens.approximate ? (
+              <p role="note" className="rounded-lg border border-border bg-muted p-3">
+                Simulação aproximada: câmera olho de peixe, panorâmica ou multilente não segue a conta de lente comum. Confira
+                rosto e placa no datasheet antes de usar como prova.
+              </p>
+            ) : null}
             <CameraView3D
               resolution={sim.resolution}
-              angle={sim.angle}
+              angle={angle}
               height={draft.height}
               targetDistance={draft.targetDistance}
               tilt={tilt}
@@ -152,8 +162,8 @@ export function CameraSimulationDialog({ marker, defaultResolution, lens = {}, i
               {!readOnly ? <p className="text-muted-foreground">Trocar o modelo troca esta câmera no orçamento.</p> : null}
               <div className="flex flex-col">
                 <Spec label="Resolução" value={`${resolutionLabel(sim.resolution)}${lens.resolution == null ? ' (padrão)' : ''}`} />
-                <Spec label="Lente" value={`${fmt(focal)} mm${lens.angle == null ? ' (padrão)' : ''}`} />
-                <Spec label="HFOV / VFOV" value={`${fmt(sim.angle)}° / ${fmt(verticalAngle(sim.angle))}°`} />
+                <Spec label="Lente" value={zoom ? `${fmt(focal)} mm (${zoom.focal.map((f) => fmt(f)).join('–')})` : `${fmt(focal)} mm${lens.angle == null ? ' (padrão)' : ''}`} />
+                <Spec label="HFOV / VFOV" value={`${fmt(angle)}° / ${fmt(verticalAngle(angle))}°`} />
                 <Spec label="Pessoa (rosto)" value={`${Math.round(result.face.ppm)} px/m`} />
                 <Spec label="Veículo (placa)" value={`${Math.round(result.plate.ppm)} px/m`} />
               </div>
@@ -164,6 +174,9 @@ export function CameraSimulationDialog({ marker, defaultResolution, lens = {}, i
 
             <section className="flex flex-col gap-4 rounded-xl border border-border p-4">
               <h3 className="font-medium">Instalação</h3>
+              {zoom ? (
+                <Slider id="sim-zoom" label="Zoom (distância focal)" value={zoomFocal} display={`${fmt(zoomFocal)} mm`} limits={zoom.focal} step={0.1} onInput={input('focal')} onCommit={(v) => onChange({ angle: zoom.angleAt(v) })} disabled={readOnly} />
+              ) : null}
               <Slider id="sim-height" label="Altura" value={draft.height} display={`${fmt(draft.height)} m`} limits={SIM_LIMITS.height} step={0.1} onInput={input('height')} onCommit={commit('height')} disabled={readOnly} />
               <Slider id="sim-distance" label="Distância até o ponto crítico" value={draft.targetDistance} display={`${fmt(draft.targetDistance)} m`} limits={[SIM_LIMITS.targetDistance[0], 60]} step={0.5} onInput={input('targetDistance')} onCommit={commit('targetDistance')} disabled={readOnly} />
               <Slider id="sim-tilt" label="Tilt (inclinação)" value={tilt} display={`${fmt(tilt, 0)}°${draft.tilt == null ? ' auto' : ''}`} limits={TILT_LIMITS} step={1} onInput={input('tilt')} onCommit={commit('tilt')} disabled={readOnly}>

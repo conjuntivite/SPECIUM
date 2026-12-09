@@ -28,8 +28,11 @@ import {
 import { RESOLUTIONS, SENSORS } from '@/lib/coverage'
 
 const emptyForm = { category: '', brand: '', model: '' }
-const emptyCamera = { resolution: '', angle: '', focal: '', sensor: '' }
-const cameraForm = (camera) => (camera ? Object.fromEntries(Object.entries(emptyCamera).map(([k]) => [k, camera[k] == null ? '' : String(camera[k]).replace(/"$/, '')])) : emptyCamera)
+const emptyCamera = { resolution: '', angle: '', focal: '', sensor: '', focalMax: '', angleMin: '' }
+const cameraForm = (camera) => ({
+  ...(camera ? Object.fromEntries(Object.keys(emptyCamera).map((k) => [k, camera[k] == null ? '' : String(camera[k]).replace(/"$/, '')])) : emptyCamera),
+  approximate: camera?.approximate === true,
+})
 
 export function ProductFormDialog({ open, product, brands = [], initialValues, onOpenChange, onSubmit }) {
   const catalog = useCategories()
@@ -118,7 +121,7 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
     setError('')
     try {
       // Câmera: ficha vazia = null (apaga a gravada); resto da validação é do servidor.
-      const filled = Object.values(camera).some((v) => v !== '')
+      const filled = Object.keys(emptyCamera).some((k) => camera[k] !== '')
       await onSubmit(isCamera ? { ...form, camera: filled ? { ...camera, sensor: camera.sensor || null } : null } : form)
     } catch (err) {
       setError(err.message || 'Erro ao salvar produto.')
@@ -236,7 +239,19 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
                       Ângulo horizontal (°)
                       <Input type="number" inputMode="decimal" step="0.1" min="10" value={camera.angle} onChange={(e) => setCamera((c) => ({ ...c, angle: e.target.value }))} placeholder="Ex: 101" />
                     </label>
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      Focal máxima (mm)
+                      <Input type="number" inputMode="decimal" step="0.1" min="0.5" value={camera.focalMax} onChange={(e) => setCamera((c) => ({ ...c, focalMax: e.target.value }))} placeholder="Só varifocal/PTZ" />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      Ângulo na focal máxima (°)
+                      <Input type="number" inputMode="decimal" step="0.1" min="0.5" value={camera.angleMin} onChange={(e) => setCamera((c) => ({ ...c, angleMin: e.target.value }))} placeholder="Ex: 34,3" />
+                    </label>
                   </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={camera.approximate} onChange={(e) => setCamera((c) => ({ ...c, approximate: e.target.checked }))} className="size-4 accent-[var(--fg-primary)]" />
+                    Olho de peixe, panorâmica ou multilente (simulação aproximada)
+                  </label>
                 </fieldset>
               ) : null}
 

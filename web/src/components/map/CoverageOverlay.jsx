@@ -3,7 +3,7 @@ import { Marker, Polygon } from 'react-leaflet'
 import L from 'leaflet'
 import { CameraSimulationDialog } from '@/components/map/CameraSimulationDialog'
 import {
-  COVERAGE_LIMITS, DEFAULT_SENSOR, DENSITY_BANDS, FOCAL_LIMITS, RESOLUTIONS, SENSORS, bandLimits, coverageBands, coverageFromHandle, coverageHandle, coverageOf, coveragePolygon, focalForAngle, lensAngle, pixelDensity,
+  COVERAGE_LIMITS, DEFAULT_SENSOR, DENSITY_BANDS, FOCAL_LIMITS, RESOLUTIONS, SENSORS, bandLimits, coverageBands, coverageFromHandle, coverageHandle, coverageOf, coveragePolygon, focalForAngle, lensAngle, pixelDensity, withLens, zoomOf,
 } from '@/lib/coverage'
 
 // Área de cobertura de um equipamento (câmera, central de alarme sem fio...) — usada igual pelo
@@ -37,9 +37,6 @@ export function CoverageLegend() {
   )
 }
 
-// Lente conhecida (ficha do produto ou nome, ver lensOf) manda no ângulo e na resolução, mesmo que a câmera tenha outro salvo;
-// sem lente conhecida vale o salvo/padrão e o consultor edita.
-const withLens = (marker, lens) => ({ ...marker, ...(lens?.angle != null ? { angle: lens.angle } : {}), ...(lens?.resolution != null ? { resolution: lens.resolution } : {}) })
 
 // `interactive: false` no polígono: ele fica só como desenho — clique nele tem que continuar
 // chegando no mapa (colocar equipamento) e nos ícones por baixo.
@@ -122,25 +119,34 @@ function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
 export function CoverageFields({ marker: saved, coverage, itemTitle, onChange, onSwapProduct }) {
   const { shape, resolution: defaultResolution, lens } = coverage
   const marker = withLens(saved, lens)
-  const lensFromTitle = shape === 'camera' && lens?.angle != null
+  // Lente fixa conhecida trava focal e ângulo; varifocal/PTZ deixa escolher dentro da faixa da ficha.
+  const zoom = shape === 'camera' ? zoomOf(lens) : null
+  const lensFromTitle = shape === 'camera' && lens?.angle != null && !zoom
   const resolutionKnown = shape === 'camera' && lens?.resolution != null
   const { heading, range, angle, resolution } = coverageOf(marker, defaultResolution)
   // A focal é derivada do ângulo. Sensor não aparece (confundia o consultor): 1/2.8", ou o que uma câmera antiga já tinha salvo.
   const sensor = SENSORS.some(([name]) => name === marker.sensor) ? marker.sensor : DEFAULT_SENSOR
   const sensorWidth = Object.fromEntries(SENSORS)[sensor]
-  const focal = lens?.focal ?? focalForAngle(angle, sensorWidth)
+  const focal = zoom ? zoom.focalAt(angle) : lens?.focal ?? focalForAngle(angle, sensorWidth)
   return (
     <div className="mb-2 flex flex-col gap-1.5">
       <p className="font-medium">Área de cobertura</p>
       <NumberField label="Alcance" unit="m" value={range} limits={COVERAGE_LIMITS.range} onCommit={(v) => onChange({ range: v })} />
       {shape === 'camera' ? (
         <>
-          <NumberField label="Distância focal" unit="mm" precision={1} value={focal} limits={FOCAL_LIMITS} onCommit={lensFromTitle ? null : (v) => onChange({ angle: lensAngle(v, sensorWidth) })} />
+          <NumberField
+            label={zoom ? `Distância focal (${zoom.focal.map((f) => String(f).replace('.', ',')).join('–')})` : 'Distância focal'}
+            unit="mm"
+            precision={1}
+            value={focal}
+            limits={zoom ? zoom.focal : FOCAL_LIMITS}
+            onCommit={lensFromTitle ? null : (v) => onChange({ angle: zoom ? zoom.angleAt(v) : lensAngle(v, sensorWidth) })}
+          />
         </>
       ) : null}
       {shape !== 'circle' ? (
         <>
-          <NumberField label={shape === 'camera' ? 'Ângulo de visão' : 'Ângulo'} unit="°" value={angle} limits={COVERAGE_LIMITS.angle} onCommit={lensFromTitle ? null : (v) => onChange({ angle: v })} />
+          <NumberField label={shape === 'camera' ? 'Ângulo de visão' : 'Ângulo'} unit="°" value={angle} limits={zoom ? zoom.angle : COVERAGE_LIMITS.angle} onCommit={lensFromTitle ? null : (v) => onChange({ angle: v })} />
           <NumberField label="Direção" unit="°" value={heading} onCommit={(v) => onChange({ heading: ((v % 360) + 360) % 360 })} />
         </>
       ) : null}

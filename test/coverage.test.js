@@ -184,3 +184,30 @@ test('lensOf: ficha incompleta completa campo a campo — ângulo pela focal+sen
   near(lens.angle, lensAngle(4, 5.45), 0.01); // 1/2.9" = 5,45 mm de largura (tabela SENSORS)
   near(lensOf('Câmera IP X 2MP 2,8MM', { resolution: 2560, angle: null, focal: null, sensor: null }).angle, 90, 0.01);
 });
+
+test('zoomOf: varifocal bate o datasheet nas duas pontas e interpola no meio; lente fixa = null', async () => {
+  const { zoomOf } = await load();
+  const zoom = zoomOf({ resolution: 1920, angle: 102.9, focal: 2.8, focalMax: 12, angleMin: 34.3 }); // VIP 3240 Z G3
+  near(zoom.angleAt(2.8), 102.9, 1e-9);
+  near(zoom.angleAt(12), 34.3, 1e-9);
+  assert.deepEqual(zoom.focal, [2.8, 12]);
+  near(zoom.angle[0], 34.3, 1e-9);
+  near(zoom.focalAt(zoom.angleAt(6)), 6, 1e-9);
+  const mid = zoom.angleAt(6);
+  assert.ok(mid < 102.9 && mid > 34.3);
+  // Sem o ângulo da ponta longa: lente ideal pela ponta aberta.
+  near(zoomOf({ angle: 114, focal: 2.7, focalMax: 12 }).angleAt(2.7), 114, 1e-9);
+  assert.equal(zoomOf({ angle: 101, focal: 2.8 }), null);
+  assert.equal(zoomOf(null), null);
+});
+
+test('withLens: lente fixa força o ângulo; varifocal deixa o consultor escolher dentro da faixa', async () => {
+  const { withLens } = await load();
+  const fixed = { resolution: 2560, angle: 78, focal: 3.6 };
+  assert.deepEqual(withLens({ id: 'm', angle: 40, resolution: 1280 }, fixed), { id: 'm', angle: 78, resolution: 2560 });
+  const zoom = { resolution: 1920, angle: 102.9, focal: 2.8, focalMax: 12, angleMin: 34.3 };
+  assert.equal(withLens({ angle: 60 }, zoom).angle, 60);
+  near(withLens({ angle: 20 }, zoom).angle, 34.3, 1e-9);
+  assert.equal(withLens({}, zoom).angle, 102.9);
+  assert.deepEqual(withLens({ angle: 50 }, { resolution: null, angle: null, focal: null }), { angle: 50 });
+});

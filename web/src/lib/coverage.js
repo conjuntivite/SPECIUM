@@ -82,7 +82,34 @@ export function lensOf(title, camera) {
     resolution: camera.resolution ?? fromTitle.resolution,
     angle: camera.angle ?? angleFromFocal ?? fromTitle.angle,
     focal: camera.focal ?? null,
+    ...(camera.focalMax ? { focalMax: camera.focalMax, angleMin: camera.angleMin ?? null } : {}),
+    ...(camera.approximate ? { approximate: true } : {}),
   }
+}
+
+// Varifocal/PTZ: faixa da ficha (focal e ângulo nas duas pontas); null se a lente é fixa.
+// Modelo tan(ângulo/2) = A/f + B ajustado às duas pontas (bate o datasheet nelas, a distorção fica no meio);
+// sem o ângulo da ponta longa, B = 0 (lente ideal pela ponta aberta).
+export function zoomOf(lens) {
+  if (!lens?.focal || !lens.focalMax || lens.focalMax <= lens.focal || lens.angle == null) return null
+  const half = (deg) => Math.tan(toRad(deg) / 2)
+  const [f1, f2] = [lens.focal, lens.focalMax]
+  const A = lens.angleMin != null ? ((half(lens.angle) - half(lens.angleMin)) * f1 * f2) / (f2 - f1) : half(lens.angle) * f1
+  const B = half(lens.angle) - A / f1
+  const angleAt = (f) => (2 * Math.atan(A / f + B) * 180) / Math.PI
+  const focalAt = (angle) => A / (half(angle) - B)
+  return { focal: [f1, f2], angle: [angleAt(f2), lens.angle], angleAt, focalAt }
+}
+
+// Lente conhecida manda no marcador: resolução sempre; ângulo fixo na lente fixa, ou dentro da faixa
+// na varifocal (o consultor escolhe a focal; sem escolha, a ponta aberta).
+export function withLens(marker, lens) {
+  const out = { ...marker }
+  if (lens?.resolution != null) out.resolution = lens.resolution
+  const zoom = zoomOf(lens)
+  if (zoom) out.angle = clamp(Number.isFinite(marker.angle) ? marker.angle : lens.angle, zoom.angle)
+  else if (lens?.angle != null) out.angle = lens.angle
+  return out
 }
 
 // Mapa: lat/lng reais. Aproximação plana ao redor do ponto — sobra pra alcance de dezenas de metros.
