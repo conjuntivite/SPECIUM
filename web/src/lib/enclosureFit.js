@@ -24,7 +24,7 @@ export function resolveUnits(children, specsByTitle) {
 
 // Mantém a arrumação salva em dia com o orçamento: tira peças que sumiram, põe as novas no
 // primeiro espaço livre, sem reordenar o resto (a ordem pode ser do consultor).
-export function syncLayout(layout, units, kind) {
+export function syncLayout(layout, units, kind, enclosure) {
   const live = new Set(units.map((u) => u.key))
   if (kind === 'rack') {
     const slots = layout.slots.map((s) => ({ ...s, keys: s.keys.filter((k) => live.has(k)) })).filter((s) => s.keys.length)
@@ -38,8 +38,11 @@ export function syncLayout(layout, units, kind) {
   const floor = layout.floor.filter((k) => live.has(k))
   const placed = new Set([...rows.flat(), ...floor])
   units.filter((u) => u.dims && panelMount(u) !== 'side' && !placed.has(u.key)).forEach((u) => {
-    if (panelMount(u) === 'floor') floor.push(u.key)
-    else if (rows.length) rows[rows.length - 1].push(u.key)
+    if (panelMount(u) === 'floor') return floor.push(u.key)
+    const byKey = new Map(units.map((x) => [x.key, x]))
+    const fits = (row) => rowWidth([...row.map((k) => byKey.get(k)).filter((x) => x?.dims), u]) <= panelRowLimit(enclosure)
+    const row = rows.find(fits)
+    if (row) row.push(u.key)
     else rows.push([u.key])
   })
   return { ...layout, rows, floor }
@@ -241,8 +244,9 @@ export function enclosureState(item, children, marker, catalog) {
   const rules = RULES_BY_KIND[kind]
   const units = resolveUnits(children, catalog.specsByTitle)
   if (!units.length) return { kind, current, units, layout: null, verdict: null, suggested: null }
-  const saved = marker.enclosureLayout
-  const layout = saved ? syncLayout(saved, units, kind) : rules.auto(units, current.enclosure)
+  // Só a arrumação que o consultor editou é mantida; a automática é refeita para a caixa atual.
+  const saved = marker.enclosureLayout?.edited ? marker.enclosureLayout : null
+  const layout = saved ? syncLayout(saved, units, kind, current.enclosure) : rules.auto(units, current.enclosure)
   const verdict = rules.check(layout, units, current.enclosure)
   const best = saved ? null : rules.choose(units, catalog.boxes)
   const suggested = best && best.title !== current.title ? { title: best.title, verdict: best.verdict, layout: best.layout } : null
@@ -259,15 +263,20 @@ const withoutKey = (slots, key) => slots.map((s) => ({ ...s, keys: s.keys.filter
 // Peça vai sozinha para um slot novo começando no U escolhido (sobreposição o veredito acusa).
 export const moveRackUnit = (layout, key, unit) => ({ ...layout, slots: [...withoutKey(layout.slots, key), { unit, keys: [key] }], edited: true })
 
-// Peça entra lado a lado na bandeja que começa no U escolhido.
-export const joinRackSlot = (layout, key, unit) => (layout.slots.some((s) => s.unit === unit && s.keys.includes(key)) ? layout : {
-  ...layout, edited: true,
-  slots: withoutKey(layout.slots, key).map((s) => (s.unit === unit ? { ...s, keys: [...s.keys, key] } : s)),
-})
+// Slots são identificados pelo índice: dois podem começar no mesmo U (o veredito acusa a sobreposição).
+// Peça entra lado a lado na bandeja de índice `index`.
+export function joinRackSlot(layout, key, index) {
+  const target = layout.slots[index]
+  if (!target || target.keys.includes(key)) return layout
+  const slots = layout.slots
+    .map((s) => (s === target ? { ...s, keys: [...s.keys, key] } : { ...s, keys: s.keys.filter((k) => k !== key) }))
+    .filter((s) => s.keys.length)
+  return { ...layout, slots, edited: true }
+}
 
-export const shiftRackSlot = (layout, unit, delta) => ({
+export const shiftRackSlot = (layout, index, delta) => ({
   ...layout, edited: true,
-  slots: layout.slots.map((s) => (s.unit === unit ? { ...s, unit: Math.max(1, s.unit + delta) } : s)),
+  slots: layout.slots.map((s, i) => (i === index ? { ...s, unit: Math.max(1, s.unit + delta) } : s)),
 })
 
 // ---------- Edição da arrumação do quadro ----------

@@ -15,10 +15,11 @@ export function EnclosureDialog({ state, boxes, onChangeLayout, onSwapBox }) {
   const { kind, current, units, layout, verdict } = state
   const readOnly = !onChangeLayout
   const List = LISTS[kind]
-  // Caixas do mesmo tipo, menores primeiro, marcando as que não comportam a arrumação atual.
+  // Caixas do mesmo tipo, menores primeiro, marcando as que não comportam: com a arrumação do
+  // consultor se ele editou, senão com a arrumação automática de cada caixa (é o que a troca aplica).
   const options = boxes.filter((b) => b.enclosure.kind === kind)
     .sort((a, b) => sizeOf(a.enclosure) - sizeOf(b.enclosure))
-    .map((b) => ({ ...b, fits: checkLayout(kind, layout, units, b.enclosure).fits }))
+    .map((b) => ({ ...b, fits: checkLayout(kind, layout.edited ? layout : autoLayout(kind, units, b.enclosure), units, b.enclosure).fits }))
   const missing = units.filter((u) => !u.dims)
   const side = kind === 'panel' ? units.filter((u) => u.dims && panelMount(u) === 'side') : []
   const tone = !verdict.complete ? 'text-muted-foreground' : verdict.fits ? 'text-positive' : 'text-negative'

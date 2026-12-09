@@ -25,6 +25,7 @@ export function EnclosureSummary({ state, itemTitle, onUseSuggestion, children }
           {onUseSuggestion ? <Button size="sm" variant="outline" onClick={() => onUseSuggestion(state.suggested)}>Usar</Button> : null}
         </div>
       ) : null}
+      {state.suggested && !state.suggested.verdict.fits ? <p className="tabular-nums text-negative">Nenhum cadastrado comporta. No maior: {state.suggested.verdict.summary}</p> : null}
       {children}
     </div>
   )

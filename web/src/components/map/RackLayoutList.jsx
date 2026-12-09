@@ -30,7 +30,7 @@ function Chip({ unit, readOnly, onSplit }) {
 export function RackLayoutList({ layout, units, enclosure, readOnly, onChange }) {
   const byKey = new Map(units.map((u) => [u.key, u]))
   const slots = layout.slots
-    .map((slot) => ({ slot, parts: slot.keys.map((k) => byKey.get(k)).filter((u) => u?.dims) }))
+    .map((slot, index) => ({ slot, index, parts: slot.keys.map((k) => byKey.get(k)).filter((u) => u?.dims) }))
     .filter((s) => s.parts.length)
     .map((s) => ({ ...s, height: rackHeightU(s.parts) }))
   const covered = new Set(slots.flatMap(({ slot, height }) => Array.from({ length: height }, (_, i) => slot.unit + i)))
@@ -42,7 +42,7 @@ export function RackLayoutList({ layout, units, enclosure, readOnly, onChange })
   for (let u = 1; u <= total; u++) {
     const outside = (end) => (end > enclosure.units ? 'border-[var(--negative)]' : 'border-border')
     const starting = slots.filter((s) => s.slot.unit === u)
-    starting.forEach(({ slot, parts, height }) => {
+    starting.forEach(({ slot, index, parts, height }) => {
       const tray = isTray(parts)
       rows.push(
         <li
@@ -50,7 +50,7 @@ export function RackLayoutList({ layout, units, enclosure, readOnly, onChange })
           onDragOver={tray && !readOnly ? allowDrop : undefined}
           onDrop={tray && !readOnly ? (e) => {
             const key = dropKey(e)
-            if (key && byKey.get(key)?.dims?.mount !== 'rail19') onChange(joinRackSlot(layout, key, slot.unit))
+            if (key && byKey.get(key)?.dims?.mount !== 'rail19') onChange(joinRackSlot(layout, key, index))
           } : undefined}
           className={`flex items-center gap-2 rounded-md border ${outside(u + height - 1)} bg-muted/40 p-1.5`}
         >
@@ -68,10 +68,10 @@ export function RackLayoutList({ layout, units, enclosure, readOnly, onChange })
           </span>
           {readOnly ? null : (
             <span className="flex shrink-0 gap-0.5">
-              <Button type="button" size="icon-xs" variant="ghost" aria-label="Subir" disabled={slot.unit <= 1} onClick={() => onChange(shiftRackSlot(layout, slot.unit, -1))}>
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="Subir" disabled={slot.unit <= 1} onClick={() => onChange(shiftRackSlot(layout, index, -1))}>
                 <FontAwesomeIcon icon={faArrowUp} />
               </Button>
-              <Button type="button" size="icon-xs" variant="ghost" aria-label="Descer" onClick={() => onChange(shiftRackSlot(layout, slot.unit, 1))}>
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="Descer" onClick={() => onChange(shiftRackSlot(layout, index, 1))}>
                 <FontAwesomeIcon icon={faArrowDown} />
               </Button>
             </span>

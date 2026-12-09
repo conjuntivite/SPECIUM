@@ -414,6 +414,8 @@ export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, enclosu
           const children = childrenByContainer.get(item.id) || []
           const coverageShape = coverageByItemId?.get(item.id)
           const enclosure = enclosureCatalog ? enclosureState(item, children, marker, enclosureCatalog) : null
+          // Trocar uma caixa com quantidade > 1 cria item novo sem os equipamentos (swapProduct): bloqueado.
+          const swapBox = onSwapItemProduct && item.quantity <= 1 ? onSwapItemProduct : null
           return (
             <Fragment key={marker.id}>
             {coverageShape ? (
@@ -445,15 +447,15 @@ export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, enclosu
                     <EnclosureSummary
                       state={enclosure}
                       itemTitle={item.title}
-                      onUseSuggestion={onSwapItemProduct ? (suggested) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, suggested.title), enclosureLayout: suggested.layout }) : null}
+                      onUseSuggestion={swapBox ? (suggested) => updateMarker(marker.id, { itemId: swapBox(marker.itemId, suggested.title), enclosureLayout: suggested.layout }) : null}
                     >
-                      {/* shortcut: trocar a caixa com quantidade > 1 cria item novo e os equipamentos continuam no original (swapProduct); melhorar se usarem várias caixas iguais no mesmo orçamento */}
+                      {/* shortcut: com quantidade > 1 a troca de caixa fica bloqueada (swapProduct deixaria os equipamentos no item original); liberar se usarem várias caixas iguais no mesmo orçamento */}
                       {enclosure?.layout ? (
                         <EnclosureDialog
                           state={enclosure}
                           boxes={enclosureCatalog.boxes}
                           onChangeLayout={onSwapItemProduct ? (layout) => updateMarker(marker.id, { enclosureLayout: layout }) : null}
-                          onSwapBox={onSwapItemProduct ? (title) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, title), enclosureLayout: enclosure.layout }) : null}
+                          onSwapBox={swapBox ? (title) => updateMarker(marker.id, { itemId: swapBox(marker.itemId, title), enclosureLayout: enclosure.layout }) : null}
                         />
                       ) : null}
                     </EnclosureSummary>

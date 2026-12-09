@@ -38,13 +38,13 @@ test('syncLayout (rack): some quem saiu, entra quem chegou no primeiro U livre, 
   const dims = { width: 400, height: 40, depth: 100, mount: 'rail19', units: 1 };
   const units = ['1:0', '3:0', '4:0'].map((key) => ({ key, itemId: Number(key[0]), title: key, dims, estimated: false }));
   const layout = { slots: [{ unit: 3, keys: ['3:0'] }, { unit: 1, keys: ['1:0'] }, { unit: 2, keys: ['2:0'] }], edited: true };
-  const next = syncLayout(layout, units, 'rack');
+  const next = syncLayout(layout, units, 'rack', { kind: 'rack', units: 8, depth: 450 });
   assert.equal(next.edited, true);
   assert.deepEqual(next.slots.slice(0, 2), [{ unit: 3, keys: ['3:0'] }, { unit: 1, keys: ['1:0'] }]);
   assert.deepEqual(next.slots[2], { unit: 2, keys: ['4:0'] });
 });
 
-test('syncLayout (quadro): novo item de piso vai pro piso, outro vai pra última faixa', async () => {
+test('syncLayout (quadro): novo item de piso vai pro piso, outro vai pra primeira faixa com espaço', async () => {
   const { syncLayout } = await load();
   const plate = { width: 100, height: 100, depth: 50, mount: 'plate' };
   const floor = { width: 150, height: 94, depth: 65, mount: 'floor' };
@@ -53,8 +53,8 @@ test('syncLayout (quadro): novo item de piso vai pro piso, outro vai pra última
     { key: '2:0', itemId: 2, title: 'b', dims: plate, estimated: false },
     { key: '3:0', itemId: 3, title: 'bat', dims: floor, estimated: false },
   ];
-  const next = syncLayout({ rows: [['1:0'], ['9:0']], floor: [], edited: true }, units, 'panel');
-  assert.deepEqual(next.rows, [['1:0'], ['2:0']]);
+  const next = syncLayout({ rows: [['1:0'], ['9:0']], floor: [], edited: true }, units, 'panel', panel(500, 700));
+  assert.deepEqual(next.rows, [['1:0', '2:0'], []]);
   assert.deepEqual(next.floor, ['3:0']);
 });
 
@@ -236,7 +236,7 @@ test('moveRackUnit: tira a peça da bandeja e cria slot no U escolhido', async (
 test('joinRackSlot: põe a peça lado a lado numa bandeja existente; slot que esvazia some', async () => {
   const { joinRackSlot } = await load();
   const layout = { slots: [{ unit: 2, keys: ['3:0'] }, { unit: 5, keys: ['4:0'] }], edited: false };
-  const next = joinRackSlot(layout, '3:0', 5);
+  const next = joinRackSlot(layout, '3:0', 1);
   assert.deepEqual(next.slots, [{ unit: 5, keys: ['4:0', '3:0'] }]);
   assert.equal(next.edited, true);
 });
@@ -244,15 +244,15 @@ test('joinRackSlot: põe a peça lado a lado numa bandeja existente; slot que es
 test('shiftRackSlot: sobe/desce um slot sem passar do U1', async () => {
   const { shiftRackSlot } = await load();
   const layout = { slots: [{ unit: 1, keys: ['1:0'] }, { unit: 3, keys: ['2:0'] }], edited: false };
-  assert.equal(shiftRackSlot(layout, 3, -1).slots[1].unit, 2);
-  assert.equal(shiftRackSlot(layout, 1, -1).slots[0].unit, 1);
-  assert.equal(shiftRackSlot(layout, 3, 2).slots[1].unit, 5);
+  assert.equal(shiftRackSlot(layout, 1, -1).slots[1].unit, 2);
+  assert.equal(shiftRackSlot(layout, 0, -1).slots[0].unit, 1);
+  assert.equal(shiftRackSlot(layout, 1, 2).slots[1].unit, 5);
 });
 
 test('joinRackSlot: soltar a peça na própria bandeja não a perde', async () => {
   const { joinRackSlot } = await load();
   const layout = { slots: [{ unit: 2, keys: ['3:0'] }], edited: false };
-  assert.deepEqual(joinRackSlot(layout, '3:0', 2).slots, [{ unit: 2, keys: ['3:0'] }]);
+  assert.deepEqual(joinRackSlot(layout, '3:0', 0).slots, [{ unit: 2, keys: ['3:0'] }]);
 });
 
 // ---------- Edição da arrumação do quadro ----------
@@ -283,5 +283,29 @@ test('quadro: régua de 19" vai para a parede lateral, não para a chapa', async
   const layout = autoPanelLayout(units, panel(500, 700));
   assert.deepEqual(layout.rows, [['1:0']]);
   assert.equal(checkPanel(layout, units, panel(500, 700)).fits, true);
-  assert.deepEqual(syncLayout({ rows: [['1:0']], floor: [], edited: true }, units, 'panel').rows, [['1:0']]);
+  assert.deepEqual(syncLayout({ rows: [['1:0']], floor: [], edited: true }, units, 'panel', panel(500, 700)).rows, [['1:0']]);
+});
+
+// ---------- Correções da revisão final ----------
+test('dois slots no mesmo U: setas e juntar mexem só no slot escolhido (sem duplicar a peça)', async () => {
+  const { shiftRackSlot, joinRackSlot } = await load();
+  const layout = { slots: [{ unit: 1, keys: ['1:0'] }, { unit: 1, keys: ['2:0'] }, { unit: 3, keys: ['3:0'] }], edited: true };
+  assert.deepEqual(shiftRackSlot(layout, 1, 1).slots.map((s) => s.unit), [1, 2, 3]);
+  const joined = joinRackSlot(layout, '3:0', 0);
+  assert.deepEqual(joined.slots, [{ unit: 1, keys: ['1:0', '3:0'] }, { unit: 1, keys: ['2:0'] }]);
+});
+
+test('syncLayout (quadro): peça nova vai para a primeira faixa com espaço, senão abre faixa nova', async () => {
+  const { syncLayout } = await load();
+  const units = [plateU('1:0', 'A', 300, 100), plateU('2:0', 'B', 300, 100), plateU('3:0', 'C', 300, 100), plateU('4:0', 'D', 50, 100)];
+  const next = syncLayout({ rows: [['1:0'], ['2:0']], floor: [], edited: true }, units, 'panel', panel(500, 700));
+  assert.deepEqual(next.rows, [['1:0', '4:0'], ['2:0'], ['3:0']]);
+});
+
+test('enclosureState: arrumação salva sem edição do consultor é refeita para a caixa e ainda sugere', async () => {
+  const { enclosureState } = await load();
+  const auto = { slots: [{ unit: 1, keys: ['1:0'] }], edited: false };
+  const state = enclosureState({ id: 9, title: 'Rack 5U' }, rackChildren, { id: 'm1', enclosureLayout: auto }, rackCatalog());
+  assert.equal(state.suggested.title, 'Rack 8U');
+  assert.equal(state.layout.slots.length, 4);
 });
