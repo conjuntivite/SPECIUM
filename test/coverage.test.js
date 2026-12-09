@@ -122,3 +122,14 @@ test('simulationOf: marker antigo cai nos padrões; limites aplicados', async ()
   assert.equal(simulationOf({ height: 99, targetDistance: 0.1, sensor: 'x' }).height, 30);
   assert.equal(simulationOf({ targetDistance: 0.1 }).targetDistance, 1);
 });
+
+test('angleFromTitle: lente do título vira o ângulo (sensor 1/2.8"); sem lente, null', async () => {
+  const { angleFromTitle } = await load();
+  near(angleFromTitle('CAMERA BULLET VIPC 1230B G2 2MP FULL HD LENTE FIXA 2,8MM'), 90, 0.01);
+  near(angleFromTitle('CAMERA BULLET VIP 3430B IA 4 MP LENTE FIXA 3,6MM'), 75.75, 0.01);
+  near(angleFromTitle('CAMERA COLORVU IP DS-2CD1027G0-L 2.8 MM BULLET'), 90, 0.01);
+  near(angleFromTitle('CAMERA BULLET 2MP/12MM IR 40 METROS VARIFOCAL'), 26.27, 0.01);
+  near(angleFromTitle('Câmera varifocal 2,8-12mm'), 90, 0.01); // varifocal: ponta grande-angular
+  assert.equal(angleFromTitle('CAMERA DE VIDEO VIP 1220 B FULL COLOR G4'), null);
+  assert.equal(angleFromTitle('Rack 19" 600mm'), null); // fora da faixa de lente
+});

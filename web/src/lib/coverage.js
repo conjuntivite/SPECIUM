@@ -53,6 +53,15 @@ export const FOCAL_LIMITS = [1, 50]
 export const lensAngle = (focal, sensorWidth) => (2 * Math.atan(sensorWidth / (2 * focal)) * 180) / Math.PI
 export const focalForAngle = (angle, sensorWidth) => sensorWidth / (2 * Math.tan(toRad(Math.min(angle, 170)) / 2))
 
+// Ângulo padrão da câmera pela lente do título ("LENTE FIXA 2,8MM" → 90°; varifocal "2,8-12mm" usa a
+// ponta grande-angular). Título não traz o sensor: assume 1/2.8" (o mais comum). Sem lente → null.
+export function angleFromTitle(title) {
+  const lens = String(title || '').match(/(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:-\s*\d{1,2}(?:[.,]\d{1,2})?\s*)?mm\b/i)
+  const focal = lens && Number(lens[1].replace(',', '.'))
+  if (!focal || focal < FOCAL_LIMITS[0] || focal > FOCAL_LIMITS[1]) return null
+  return lensAngle(focal, Object.fromEntries(SENSORS)[DEFAULT_SENSOR])
+}
+
 // Mapa: lat/lng reais. Aproximação plana ao redor do ponto — sobra pra alcance de dezenas de metros.
 export const geoFrame = {
   toMeters: (c, p) => ({ x: (p.lng - c.lng) * METERS_PER_DEGREE * Math.cos(toRad(c.lat)), y: (p.lat - c.lat) * METERS_PER_DEGREE }),

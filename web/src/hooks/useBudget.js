@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getCategories, getPrices, getSuggestions, getBudget, updateBudget, uploadFloorPlan as uploadFloorPlanFile } from '@/lib/api'
 import { parseBRL } from '@/lib/money'
-import { resolutionFromTitle } from '@/lib/coverage'
+import { angleFromTitle, resolutionFromTitle } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
@@ -528,7 +528,7 @@ export function useBudget(budgetId) {
     const map = new Map()
     items.forEach((item, index) => {
       const shape = shapeByCategory.get(suggestionsData.items?.[index]?.category)
-      if (shape) map.set(item.id, { shape, resolution: resolutionFromTitle(item.title) })
+      if (shape) map.set(item.id, { shape, resolution: resolutionFromTitle(item.title), angle: angleFromTitle(item.title) })
     })
     return map
   }, [items, suggestionsData, categories])

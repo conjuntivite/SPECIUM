@@ -37,9 +37,13 @@ export function CoverageLegend() {
   )
 }
 
+// Câmera sem ângulo salvo usa o da lente do título do produto (angleFromTitle), se houver.
+const withTitleAngle = (marker, angle) => (Number.isFinite(marker.angle) || angle == null ? marker : { ...marker, angle })
+
 // `interactive: false` no polígono: ele fica só como desenho — clique nele tem que continuar
 // chegando no mapa (colocar equipamento) e nos ícones por baixo.
-export function CoverageOverlay({ marker, coverage: { shape, resolution }, frame, draggable, onChange }) {
+export function CoverageOverlay({ marker: saved, coverage: { shape, resolution, angle }, frame, draggable, onChange }) {
+  const marker = withTitleAngle(saved, angle)
   const [preview, setPreview] = useState(null) // alcance/direção enquanto o puxador é arrastado
   const live = preview ? { ...marker, ...preview } : marker
   const handle = coverageHandle(marker, shape, frame)
@@ -111,9 +115,10 @@ function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
 // Campos numéricos do popup do marker (dentro de <Popup> — o popup do Leaflet é sempre branco, então
 // os campos usam cores fixas em vez dos tokens de tema, que ficam ilegíveis no tema escuro) — o puxador no mapa faz o mesmo de forma
 // visual, aqui é pra acertar valor exato.
-export function CoverageFields({ marker, coverage: { shape, resolution: defaultResolution }, onChange }) {
+export function CoverageFields({ marker: saved, coverage: { shape, resolution: defaultResolution, angle: titleAngle }, onChange }) {
+  const marker = withTitleAngle(saved, titleAngle)
   const { heading, range, angle, resolution } = coverageOf(marker, defaultResolution)
-  // Só o sensor fica salvo; a focal é derivada do ângulo — editar qualquer um dos dois mantém o outro coerente.
+  // A focal é derivada do ângulo. Sensor não aparece (confundia o consultor): 1/2.8", ou o que uma câmera antiga já tinha salvo.
   const sensor = SENSORS.some(([name]) => name === marker.sensor) ? marker.sensor : DEFAULT_SENSOR
   const sensorWidth = Object.fromEntries(SENSORS)[sensor]
   const focal = focalForAngle(angle, sensorWidth)
@@ -123,16 +128,6 @@ export function CoverageFields({ marker, coverage: { shape, resolution: defaultR
       <NumberField label="Alcance" unit="m" value={range} limits={COVERAGE_LIMITS.range} onCommit={(v) => onChange({ range: v })} />
       {shape === 'camera' ? (
         <>
-          <label className="flex items-center justify-between gap-2 text-sm">
-            Sensor
-            <select
-              value={sensor}
-              onChange={(e) => onChange({ sensor: e.target.value, angle: lensAngle(focal, Object.fromEntries(SENSORS)[e.target.value]) })}
-              className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-black"
-            >
-              {SENSORS.map(([name]) => <option key={name} value={name}>{name}</option>)}
-            </select>
-          </label>
           <NumberField label="Distância focal" unit="mm" precision={1} value={focal} limits={FOCAL_LIMITS} onCommit={(v) => onChange({ angle: lensAngle(v, sensorWidth) })} />
         </>
       ) : null}

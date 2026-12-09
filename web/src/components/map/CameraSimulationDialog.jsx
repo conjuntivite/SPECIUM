@@ -52,7 +52,7 @@ function ShotRow({ kind, title, shot }) {
   )
 }
 
-// Uma coluna da comparação: a lente (resolução, sensor, focal) no cenário comum (altura e distância).
+// Uma coluna da comparação: a lente (resolução, focal; sensor fica fora da tela) no cenário comum (altura e distância).
 function SimColumn({ title, lens, scenario, children }) {
   const angle = lensAngle(lens.focal, sensorWidth(lens.sensor))
   const result = simulate({ resolution: lens.resolution, angle, ...scenario })
@@ -60,7 +60,7 @@ function SimColumn({ title, lens, scenario, children }) {
     <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
       <h3 className="font-medium">{title}</h3>
       <p className="text-muted-foreground tabular-nums">
-        {resolutionLabel(lens.resolution)} · {lens.sensor} · {fmt(lens.focal)} mm · {fmt(angle, 0)}°
+        {resolutionLabel(lens.resolution)} · {fmt(lens.focal)} mm · {fmt(angle, 0)}°
       </p>
       <CameraView3D angle={angle} {...scenario} />
       <ShotRow kind="face" title="Rosto" shot={result.face} />
@@ -111,12 +111,6 @@ export function CameraSimulationDialog({ marker, defaultResolution, onChange }) 
                     <SelectItem value={String(alternative.resolution)}>{resolutionLabel(alternative.resolution)}</SelectItem>
                   )}
                   {RESOLUTIONS.map(([width, text]) => <SelectItem key={width} value={String(width)}>{text}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <Select value={alternative.sensor} onValueChange={(sensor) => setAlt({ sensor })}>
-                <SelectTrigger size="sm" className="w-full" aria-label="Sensor da alternativa"><SelectValue /></SelectTrigger>
-                <SelectContent className="z-[1300]">
-                  {SENSORS.map(([name]) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Field id="sim-alt-focal" label="Distância focal" unit="mm">
