@@ -117,9 +117,17 @@ export function useBudget(budgetId) {
   }, [])
 
   // Ficha (datasheet) das câmeras cadastradas, por título do item — vence a lente lida do nome.
+  // Da mesma lista: dimensões dos equipamentos e as caixas (rack/quadro) para o encaixe no mapa.
   const [cameraSpecs, setCameraSpecs] = useState(() => new Map())
+  const [enclosureCatalog, setEnclosureCatalog] = useState(() => ({ specsByTitle: new Map(), boxes: [] }))
   useEffect(() => {
-    getProducts().then(({ products = [] }) => setCameraSpecs(new Map(products.filter((p) => p.camera).map((p) => [productTitle(p), p.camera])))).catch(() => {})
+    getProducts().then(({ products = [] }) => {
+      setCameraSpecs(new Map(products.filter((p) => p.camera).map((p) => [productTitle(p), p.camera])))
+      setEnclosureCatalog({
+        specsByTitle: new Map(products.filter((p) => p.dimensions).map((p) => [productTitle(p), p.dimensions])),
+        boxes: products.filter((p) => p.enclosure).map((p) => ({ title: productTitle(p), enclosure: p.enclosure })),
+      })
+    }).catch(() => {})
   }, [])
 
   // Carrega o orçamento do backend uma vez por budgetId — troca a fonte de verdade de
@@ -703,6 +711,7 @@ export function useBudget(budgetId) {
     suggestions,
     total,
     coverageByItemId,
+    enclosureCatalog,
     mapLayout,
     setMapLayout,
     floorPlan,

@@ -214,3 +214,32 @@ export function choosePanel(units, candidates) {
   })
   return tried.find((t) => t.verdict.fits) || tried.at(-1)
 }
+
+// ---------- Estado da caixa no mapa ----------
+const RULES_BY_KIND = {
+  rack: { auto: autoRackLayout, check: checkRack, choose: chooseRack },
+  panel: { auto: autoPanelLayout, check: checkPanel, choose: choosePanel },
+}
+
+// Tudo o que o balão/janela do mapa precisa sobre um item container que é caixa (rack/quadro):
+// peças dentro dele, arrumação (a salva no marcador, mantida em dia, ou a automática), veredito com
+// a caixa atual e, sem arrumação salva, a menor caixa cadastrada que comporta (`suggested`).
+// catalog = { specsByTitle: Map<título, dimensions>, boxes: [{ title, enclosure }] }. Não é caixa → null.
+export function enclosureState(item, children, marker, catalog) {
+  const current = catalog.boxes.find((b) => b.title === item.title)
+  if (!current) return null
+  const kind = current.enclosure.kind
+  const rules = RULES_BY_KIND[kind]
+  const units = resolveUnits(children, catalog.specsByTitle)
+  if (!units.length) return { kind, current, units, layout: null, verdict: null, suggested: null }
+  const saved = marker.enclosureLayout
+  const layout = saved ? syncLayout(saved, units, kind) : rules.auto(units, current.enclosure)
+  const verdict = rules.check(layout, units, current.enclosure)
+  const best = saved ? null : rules.choose(units, catalog.boxes)
+  const suggested = best && best.title !== current.title ? { title: best.title, verdict: best.verdict, layout: best.layout } : null
+  return { kind, current, units, layout, verdict, suggested }
+}
+
+// Arrumação automática para a caixa dada (botão "Refazer arrumação automática").
+export const autoLayout = (kind, units, enclosure) => RULES_BY_KIND[kind].auto(units, enclosure)
+export const checkLayout = (kind, layout, units, enclosure) => RULES_BY_KIND[kind].check(layout, units, enclosure)

@@ -12,7 +12,7 @@ const MODES = [['map', 'Mapa'], ['satellite', 'Satélite'], ['floorplan', 'Plant
 // Tela única do local: Mapa, Satélite e Planta baixa trocam por um seletor dentro dela (antes eram
 // dois botões no orçamento + um toggle no mapa). Mapa/Satélite dependem de endereço; a planta não.
 // O endereço também é definido/editado aqui (saiu da barra do canvas).
-export function MapView({ budgetId, lat, lng, address, number, addressParts, onAddressSaved, items, coverageByItemId, onSetItemIcon, onSwapItemProduct, mapLayout, onChangeMapLayout, floorPlan, floorPlanLayout, onChangeFloorPlanLayout, onUploadFloorPlan, readOnly, onBackToCanvas }) {
+export function MapView({ budgetId, lat, lng, address, number, addressParts, onAddressSaved, items, coverageByItemId, enclosureCatalog, onSetItemIcon, onSwapItemProduct, mapLayout, onChangeMapLayout, floorPlan, floorPlanLayout, onChangeFloorPlanLayout, onUploadFloorPlan, readOnly, onBackToCanvas }) {
   const [arcgisKey, setArcgisKey] = useState(null)
   // null = automático: satélite se tem endereço, senão planta (o orçamento carrega assíncrono, então
   // não dá pra decidir isso no primeiro render).
@@ -49,7 +49,7 @@ export function MapView({ budgetId, lat, lng, address, number, addressParts, onA
           readOnly={readOnly}
         />
       ) : (
-        <MapCanvas budgetId={budgetId} lat={lat} lng={lng} items={items} coverageByItemId={coverageByItemId} onSetItemIcon={onSetItemIcon} onSwapItemProduct={onSwapItemProduct} mapLayout={mapLayout} onChange={onChangeMapLayout} satellite={mode === 'satellite'} arcgisKey={arcgisKey} />
+        <MapCanvas budgetId={budgetId} lat={lat} lng={lng} items={items} coverageByItemId={coverageByItemId} enclosureCatalog={enclosureCatalog} onSetItemIcon={onSetItemIcon} onSwapItemProduct={onSwapItemProduct} mapLayout={mapLayout} onChange={onChangeMapLayout} satellite={mode === 'satellite'} arcgisKey={arcgisKey} />
       )}
 
       {/* Leaflet põe seu controle de zoom no canto superior esquerdo com z-index alto — seletor e

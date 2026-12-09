@@ -189,3 +189,37 @@ test('choosePanel: menor área que cabe; sem quadros → null', async () => {
   assert.equal(choosePanel(approved, boxes).title, 'Quadro 500x700');
   assert.equal(choosePanel(approved, [{ title: 'Rack', enclosure: { kind: 'rack', units: 8, depth: 450 } }]), null);
 });
+
+// ---------- Estado da caixa no mapa ----------
+const rackCatalog = () => ({
+  specsByTitle: new Map([
+    ['Régua', regua.dims], ['Switch 24p', sw19.dims], ['DVR 16 canais', dvr.dims], ['Nobreak', nobreak.dims],
+  ]),
+  boxes: [5, 8, 12].map((u) => ({ title: `Rack ${u}U`, enclosure: rack(u) })),
+});
+const rackChildren = [
+  { id: 1, title: 'Régua', quantity: 1 }, { id: 2, title: 'Switch 24p', quantity: 1 },
+  { id: 3, title: 'DVR 16 canais', quantity: 1 }, { id: 4, title: 'Nobreak', quantity: 1 },
+];
+
+test('enclosureState: rack atual pequeno sugere o menor que cabe', async () => {
+  const { enclosureState } = await load();
+  const state = enclosureState({ id: 9, title: 'Rack 5U' }, rackChildren, { id: 'm1' }, rackCatalog());
+  assert.equal(state.kind, 'rack');
+  assert.equal(state.current.title, 'Rack 5U');
+  assert.equal(state.verdict.fits, false);
+  assert.equal(state.suggested.title, 'Rack 8U');
+});
+
+test('enclosureState: arrumação salva é usada como está e não sugere troca', async () => {
+  const { enclosureState } = await load();
+  const saved = { slots: [{ unit: 1, keys: ['4:0'] }, { unit: 4, keys: ['3:0'] }, { unit: 6, keys: ['2:0'] }, { unit: 7, keys: ['1:0'] }], edited: true };
+  const state = enclosureState({ id: 9, title: 'Rack 8U' }, rackChildren, { id: 'm1', enclosureLayout: saved }, rackCatalog());
+  assert.deepEqual(state.layout.slots, saved.slots);
+  assert.equal(state.suggested, null);
+});
+
+test('enclosureState: item que não é caixa → null', async () => {
+  const { enclosureState } = await load();
+  assert.equal(enclosureState({ id: 1, title: 'DVR 16 canais' }, [], { id: 'm' }, rackCatalog()), null);
+});
