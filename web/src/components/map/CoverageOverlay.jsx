@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Marker, Polygon } from 'react-leaflet'
 import L from 'leaflet'
+import { CameraSimulationDialog } from '@/components/map/CameraSimulationDialog'
 import {
   COVERAGE_LIMITS, DEFAULT_SENSOR, DENSITY_BANDS, FOCAL_LIMITS, RESOLUTIONS, SENSORS, bandLimits, coverageBands, coverageFromHandle, coverageHandle, coverageOf, coveragePolygon, focalForAngle, lensAngle, pixelDensity,
 } from '@/lib/coverage'
@@ -164,6 +165,7 @@ export function CoverageFields({ marker, coverage: { shape, resolution: defaultR
             ))}
             <li>No alcance ({Math.round(range)} m): {Math.round(pixelDensity(resolution, angle, range))} px/m</li>
           </ul>
+          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} onChange={onChange} />
         </>
       ) : null}
     </div>
