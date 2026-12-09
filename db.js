@@ -616,7 +616,8 @@ async function getSessionsCollection() {
   const db = await getDb();
   const sessions = db.collection('sessions');
   sessionsIndex ??= sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
-    .catch((err) => { sessionsIndex = null; throw err; }); // falhou: tenta de novo na próxima
+    // Falhou: só registra e tenta de novo na próxima — índice de limpeza não pode derrubar o login.
+    .catch((err) => { sessionsIndex = null; console.error('[sessions] índice TTL:', err.message); });
   await sessionsIndex;
   return sessions;
 }

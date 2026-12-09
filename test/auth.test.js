@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  hashPassword, verifyPassword, generateSessionToken, allowLoginAttempt, recordLoginFailure, clearLoginAttempts,
+  hashPassword, verifyPassword, generateSessionToken, allowLoginAttempt, recordLoginFailure, clearLoginAttempts, loginFailureCount,
   serializeSessionCookie, serializeClearSessionCookie,
 } = require('../lib/auth');
 
@@ -156,4 +156,12 @@ test('validateAssistantChatRequest: 1..40 mensagens user/assistant de até 8000 
   assert.throws(() => validateAssistantChatRequest({ messages: [{ role: 'system', content: 'x' }] }));
   assert.throws(() => validateAssistantChatRequest({ messages: [{ role: 'user', content: 'x'.repeat(8001) }] }));
   assert.throws(() => validateAssistantChatRequest({ id: 'zzz', messages: ok }));
+});
+
+test('login: e-mails que saíram da janela são apagados (mapa não cresce pra sempre)', () => {
+  const t0 = 5_000_000;
+  for (let i = 0; i < 1000; i += 1) recordLoginFailure(`velho${i}@x`, t0);
+  assert.ok(loginFailureCount() >= 1000);
+  recordLoginFailure('novo@x', t0 + 15 * 60 * 1000 + 1);
+  assert.ok(loginFailureCount() < 10, String(loginFailureCount()));
 });

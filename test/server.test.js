@@ -1334,3 +1334,23 @@ test('errorResponse: falha do banco vira 500 genérico; erro de validação cont
   assert.deepEqual(errorResponse(new Error('Informe o e-mail.')), { status: 400, detail: 'Informe o e-mail.' });
   assert.deepEqual(errorResponse(new Error('')), { status: 400, detail: 'Erro interno do servidor.' });
 });
+
+test('login: tentativas em paralelo contam no limite (429); senha certa antes do limite entra e zera', async (t) => {
+  const server = http.createServer(requestHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const login = (email, password) => globalThis.fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+  });
+  const target = `__teste__forca-${Date.now()}@example.com`;
+  const statuses = (await Promise.all(Array.from({ length: 30 }, () => login(target, 'errada1234')))).map((r) => r.status);
+  assert.equal(statuses.filter((s) => s === 400).length, 10, statuses.join(','));
+  assert.equal(statuses.filter((s) => s === 429).length, 20);
+
+  const fetch = await loggedInFetch(baseUrl, t); // conta real, senha senha12345
+  const email = (await (await fetch(`${baseUrl}/api/auth/me`)).json()).email;
+  for (let i = 0; i < 9; i += 1) assert.equal((await login(email, 'errada1234')).status, 400);
+  assert.equal((await login(email, 'senha12345')).status, 200);
+  assert.equal((await login(email, 'errada1234')).status, 400); // zerou: não bloqueia
+});

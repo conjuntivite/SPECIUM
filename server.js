@@ -79,11 +79,10 @@ async function requestHandler(request, response) {
     if (request.method === 'POST' && url.pathname === '/api/auth/login') {
       const { email, password } = validateAuthRequest(await readJson(request));
       if (!allowLoginAttempt(email)) return sendJson(response, 429, { detail: 'Muitas tentativas. Tente de novo em 15 minutos.' });
+      // Conta antes de conferir a senha: tentativas em paralelo não passam todas pelo limite. Acerto zera.
+      recordLoginFailure(email);
       const userDoc = await findUserByEmail(email);
-      if (!userDoc || !(await verifyPassword(password, userDoc.passwordHash))) {
-        recordLoginFailure(email);
-        throw new Error('E-mail ou senha inválidos.');
-      }
+      if (!userDoc || !(await verifyPassword(password, userDoc.passwordHash))) throw new Error('E-mail ou senha inválidos.');
       clearLoginAttempts(email);
       const token = generateSessionToken();
       await createSession(token, userDoc._id.toString(), new Date(Date.now() + SESSION_TTL_MS));
