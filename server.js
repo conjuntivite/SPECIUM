@@ -22,11 +22,7 @@ const { sendResetEmail, sendTestEmail } = require('./lib/mailer');
 const { encryptSecret } = require('./lib/secretBox');
 const { normalize } = require('./lib/text');
 const { FLOORPLAN_EXTENSIONS, FLOORPLAN_MAX_BYTES, saveFloorPlanFile, deleteFloorPlanFile } = require('./lib/floorPlan');
-const {
-  detectSecurityCategory, detectExactCategory, matchesRequestedModel, isStandaloneProductOffer,
-  extractDvrNvrSpecs, extractCameraSpecs, extractFacialSpecs, extractPorteiroSpecs, extractSwitchSpecs,
-  extractFonteSpecs, extractCaboSpecs, extractMikrotikSpecs, extractRoteadorSpecs, extractAcabamentoSpecs,
-} = require('./lib/specs');
+const { detectExactCategory } = require('./lib/specs');
 const { computeCategoryMissingEssentials } = require('./lib/recipeEngine');
 const { errorResponse, sendJson, sendCsv, readJson, readBinary, serveStatic, serveFromDirectory, parseCookies } = require('./lib/http');
 const {
@@ -47,14 +43,7 @@ const {
 } = require('./lib/quoteAudit');
 const { askEquipmentAssistant, extractBudgetLines, buildBudgetFromClassified } = require('./lib/equipmentKnowledge');
 const { reviewAssistantAnswer } = require('./lib/budgetCheck');
-const { setShoppingFetcher } = require('./lib/providers/shoppingFetcher');
-const { excludePriceOutliers, selectTopDistinctStores, buildGoogleShoppingUrl } = require('./lib/providers/shared');
-const {
-  normalizeIntelbrasOffers, searchIntelbrasShopping, buildIntelbrasSpecs, fetchIntelbrasProductSpecs, fetchProductSpecs,
-} = require('./lib/providers/intelbras');
-const { normalizeAmazonOffers, searchAmazonShopping, setAmazonBrowserLauncher } = require('./lib/providers/amazon');
-const { normalizeSerperShopping, searchSerperShopping } = require('./lib/providers/serper');
-const { normalizeSerpApiShopping, searchSerpApiShopping } = require('./lib/providers/serpapi');
+const { fetchProductSpecs } = require('./lib/providers/intelbras');
 const { SEARCH_PROVIDERS, AGGREGATE_PROVIDER, DEFAULT_PROVIDER, searchAllProviders, fetchRecipeItemPrice } = require('./lib/providers');
 
 function getAuthenticatedUser(request) {
@@ -519,48 +508,6 @@ function startServer() {
   return server;
 }
 
-function setGoogleShoppingFetcher(fetcher) {
-  setShoppingFetcher(fetcher);
-}
-
 if (require.main === module) startServer();
 
-module.exports = {
-  buildGoogleShoppingUrl,
-  buildIntelbrasSpecs,
-  computeCategoryMissingEssentials,
-  detectExactCategory,
-  detectSecurityCategory,
-  excludePriceOutliers,
-  extractAcabamentoSpecs,
-  extractCaboSpecs,
-  extractCameraSpecs,
-  extractDvrNvrSpecs,
-  extractFacialSpecs,
-  extractFonteSpecs,
-  extractMikrotikSpecs,
-  extractPorteiroSpecs,
-  extractRoteadorSpecs,
-  extractSwitchSpecs,
-  fetchIntelbrasProductSpecs,
-  fetchProductSpecs,
-  fetchRecipeItemPrice,
-  isStandaloneProductOffer,
-  matchesRequestedModel,
-  normalizeAmazonOffers,
-  normalizeIntelbrasOffers,
-  normalizeSerperShopping,
-  normalizeSerpApiShopping,
-  requestHandler,
-  searchAllProviders,
-  searchAmazonShopping,
-  searchIntelbrasShopping,
-  searchSerperShopping,
-  searchSerpApiShopping,
-  selectTopDistinctStores,
-  setAmazonBrowserLauncher,
-  setGoogleShoppingFetcher,
-  startServer,
-  validateProductRequest,
-  closeDb,
-};
+module.exports = { requestHandler, startServer, closeDb };

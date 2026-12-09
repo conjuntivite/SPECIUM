@@ -4,37 +4,21 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { MongoClient } = require('mongodb');
 
+const { requestHandler, closeDb } = require('../server');
+const { computeCategoryMissingEssentials } = require('../lib/recipeEngine');
 const {
-  buildGoogleShoppingUrl,
-  buildIntelbrasSpecs,
-  computeCategoryMissingEssentials,
-  detectExactCategory,
-  detectSecurityCategory,
-  excludePriceOutliers,
-  extractCaboSpecs,
-  extractCameraSpecs,
-  extractDvrNvrSpecs,
-  extractMikrotikSpecs,
-  extractSwitchSpecs,
-  fetchIntelbrasProductSpecs,
-  fetchProductSpecs,
-  isStandaloneProductOffer,
-  matchesRequestedModel,
-  normalizeAmazonOffers,
-  normalizeIntelbrasOffers,
-  normalizeSerperShopping,
-  normalizeSerpApiShopping,
-  requestHandler,
-  searchAllProviders,
-  searchAmazonShopping,
-  searchIntelbrasShopping,
-  searchSerperShopping,
-  searchSerpApiShopping,
-  selectTopDistinctStores,
-  setAmazonBrowserLauncher,
-  setGoogleShoppingFetcher,
-  closeDb,
-} = require('../server');
+  detectExactCategory, detectSecurityCategory, extractCaboSpecs, extractCameraSpecs, extractDvrNvrSpecs,
+  extractMikrotikSpecs, extractSwitchSpecs, isStandaloneProductOffer, matchesRequestedModel,
+} = require('../lib/specs');
+const { buildGoogleShoppingUrl, excludePriceOutliers, selectTopDistinctStores } = require('../lib/providers/shared');
+const {
+  buildIntelbrasSpecs, fetchIntelbrasProductSpecs, fetchProductSpecs, normalizeIntelbrasOffers, searchIntelbrasShopping,
+} = require('../lib/providers/intelbras');
+const { normalizeAmazonOffers, searchAmazonShopping, setAmazonBrowserLauncher } = require('../lib/providers/amazon');
+const { normalizeSerperShopping } = require('../lib/providers/serper');
+const { normalizeSerpApiShopping, searchSerpApiShopping } = require('../lib/providers/serpapi');
+const { searchAllProviders } = require('../lib/providers');
+const { setShoppingFetcher } = require('../lib/providers/shoppingFetcher');
 
 // Sem isso, a conexão do driver MongoDB mantém o processo vivo e `node --test` nunca retorna
 // depois de mostrar o resultado.
@@ -311,8 +295,8 @@ test('reports configured providers on /health, with Intelbras and Amazon always 
 });
 
 test('routes /api/search to Intelbras by default field name, and to a specific provider on request', async (t) => {
-  setGoogleShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct()]), { status: 200 }));
-  t.after(() => setGoogleShoppingFetcher((...args) => fetch(...args)));
+  setShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct()]), { status: 200 }));
+  t.after(() => setShoppingFetcher((...args) => fetch(...args)));
 
   const server = http.createServer(requestHandler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -334,7 +318,7 @@ test('routes /api/search to Intelbras by default field name, and to a specific p
 
 test('combines offers from every provider into a single ranked list', async (t) => {
   process.env.SERPER_API_KEY = 'test-key';
-  setGoogleShoppingFetcher(async (url) => {
+  setShoppingFetcher(async (url) => {
     const target = String(url);
     if (target.includes('loja.intelbras.com.br')) return new Response(JSON.stringify([intelbrasProduct()]), { status: 200 });
     if (target.includes('serper.dev')) {
@@ -345,7 +329,7 @@ test('combines offers from every provider into a single ranked list', async (t) 
   setAmazonBrowserLauncher(async () => fakeAmazonBrowser([{ asin: 'A1', sponsored: false, title: 'DVR Intelbras MHDX 1116 16 Canais', price: 'R$ 920,00' }]));
   t.after(() => {
     delete process.env.SERPER_API_KEY;
-    setGoogleShoppingFetcher((...args) => fetch(...args));
+    setShoppingFetcher((...args) => fetch(...args));
     setAmazonBrowserLauncher(async () => { throw new Error('no browser configured in tests'); });
   });
 
@@ -358,8 +342,8 @@ test('combines offers from every provider into a single ranked list', async (t) 
 });
 
 test('POST /api/compare validates the selection size and mixes structured Intelbras specs with title fallbacks', async (t) => {
-  setGoogleShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct()]), { status: 200 }));
-  t.after(() => setGoogleShoppingFetcher((...args) => fetch(...args)));
+  setShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct()]), { status: 200 }));
+  t.after(() => setShoppingFetcher((...args) => fetch(...args)));
 
   const server = http.createServer(requestHandler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -391,8 +375,8 @@ test('POST /api/compare validates the selection size and mixes structured Intelb
 });
 
 test('serves the interface and performs a direct search over HTTP', async (t) => {
-  setGoogleShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct()]), { status: 200 }));
-  t.after(() => setGoogleShoppingFetcher((...args) => fetch(...args)));
+  setShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct()]), { status: 200 }));
+  t.after(() => setShoppingFetcher((...args) => fetch(...args)));
 
   const server = http.createServer(requestHandler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -689,8 +673,8 @@ test('computeCategoryMissingEssentials (motor de recursos): duas âncoras difere
 });
 
 test('POST /api/recipe/prices searches each suggested item and reports its average price', async (t) => {
-  setGoogleShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct({ productName: 'Switch PoE Intelbras', linkText: 'switch-poe' })]), { status: 200 }));
-  t.after(() => setGoogleShoppingFetcher((...args) => fetch(...args)));
+  setShoppingFetcher(async () => new Response(JSON.stringify([intelbrasProduct({ productName: 'Switch PoE Intelbras', linkText: 'switch-poe' })]), { status: 200 }));
+  t.after(() => setShoppingFetcher((...args) => fetch(...args)));
 
   const server = http.createServer(requestHandler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
