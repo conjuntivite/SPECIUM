@@ -26,6 +26,8 @@ import {
   createGroup, deleteGroup, createResource, deleteResource,
 } from '@/lib/api'
 import { RESOLUTIONS, SENSORS } from '@/lib/coverage'
+import { SizeFields } from './SizeFields'
+import { dimsForm, boxForm, dimsPayload, boxPayload } from '@/lib/productSizes'
 
 const emptyForm = { category: '', brand: '', model: '' }
 const emptyCamera = { resolution: '', angle: '', focal: '', sensor: '', focalMax: '', angleMin: '' }
@@ -38,6 +40,8 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
   const catalog = useCategories()
   const [form, setForm] = useState(emptyForm)
   const [camera, setCamera] = useState(emptyCamera)
+  const [dims, setDims] = useState(() => dimsForm(null))
+  const [box, setBox] = useState(() => boxForm(null))
   // Categorias marcadas como câmera (aba Categorias): só elas mostram os campos da ficha técnica.
   const [cameraCategories, setCameraCategories] = useState(() => new Set())
   const [error, setError] = useState('')
@@ -104,6 +108,8 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
     if (open) {
       setForm(product ? { category: product.category, brand: product.brand, model: product.model } : { ...emptyForm, ...initialValues })
       setCamera(cameraForm(product?.camera))
+      setDims(dimsForm(product?.dimensions))
+      setBox(boxForm(product?.enclosure))
       setError('')
       getCategories().then((data) => setCameraCategories(new Set((data.categories || []).filter((c) => c.coverage === 'camera').map((c) => c.value)))).catch(() => {})
     }
@@ -122,7 +128,8 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
     try {
       // Câmera: ficha vazia = null (apaga a gravada); resto da validação é do servidor.
       const filled = Object.keys(emptyCamera).some((k) => camera[k] !== '')
-      await onSubmit(isCamera ? { ...form, camera: filled ? { ...camera, sensor: camera.sensor || null } : null } : form)
+      const sizes = { dimensions: dimsPayload(dims), enclosure: boxPayload(box) }
+      await onSubmit(isCamera ? { ...form, ...sizes, camera: filled ? { ...camera, sensor: camera.sensor || null } : null } : { ...form, ...sizes })
     } catch (err) {
       setError(err.message || 'Erro ao salvar produto.')
     } finally {
@@ -133,7 +140,7 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <form onSubmit={handleSubmit}>
             <DialogHeader>
               <DialogTitle>{product ? 'Editar produto' : 'Novo produto'}</DialogTitle>
@@ -254,6 +261,8 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
                   </label>
                 </fieldset>
               ) : null}
+
+              <SizeFields dims={dims} onDims={setDims} box={box} onBox={setBox} />
 
               {error ? <p className="text-sm text-destructive">{error}</p> : null}
             </div>

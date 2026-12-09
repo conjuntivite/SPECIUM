@@ -9,6 +9,7 @@ import { normalizeSearch } from '@/lib/utils'
 import { createProduct, deleteProduct, getProducts, updateProduct } from '@/lib/api'
 import { useCategories } from '@/hooks/useCategories'
 import { ProductFormDialog } from './ProductFormDialog'
+import { sizeSummary } from '@/lib/productSizes'
 import { ImportProductsDialog } from './ImportProductsDialog'
 
 // ponytail: renderizar a tabela inteira sem paginação trava a aba com poucos milhares de produtos
@@ -147,6 +148,7 @@ export function ProductsView() {
                       {[`${product.camera.resolution} px`, product.camera.focal && `${String(product.camera.focal).replace('.', ',')} mm`, product.camera.angle && `${String(product.camera.angle).replace('.', ',')}°`].filter(Boolean).join(' · ')}
                     </span>
                   ) : null}
+                  {sizeSummary(product) ? <span className="block text-xs text-muted-foreground tabular-nums">{sizeSummary(product)}</span> : null}
                 </TableCell>
                 <TableCell className="text-right">
                   <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(product)}>Editar</Button>

@@ -28,8 +28,12 @@ async function getProductsCollection() {
 }
 
 // `camera` (só câmeras importadas do datasheet, ver lib/cameraCatalog.js): { resolution, angle, focal, sensor }.
+// Fichas técnicas opcionais do produto, gravadas/lidas do mesmo jeito.
+const PRODUCT_SPECS = ['camera', 'dimensions', 'enclosure'];
+
 function toProduct(doc) {
-  return { id: doc._id.toString(), category: doc.category, brand: doc.brand, model: doc.model, ...(doc.camera ? { camera: doc.camera } : {}) };
+  const specs = Object.fromEntries(PRODUCT_SPECS.filter((k) => doc[k]).map((k) => [k, doc[k]]));
+  return { id: doc._id.toString(), category: doc.category, brand: doc.brand, model: doc.model, ...specs };
 }
 
 async function listProducts(category) {
@@ -39,19 +43,21 @@ async function listProducts(category) {
   return docs.map(toProduct);
 }
 
-async function createProduct({ category, brand, model, camera }) {
+async function createProduct({ category, brand, model, ...specs }) {
   const products = await getProductsCollection();
-  const extra = camera ? { camera } : {};
+  const extra = Object.fromEntries(PRODUCT_SPECS.filter((k) => specs[k]).map((k) => [k, specs[k]]));
   const { insertedId } = await products.insertOne({ category, brand, model, ...extra, createdAt: new Date() });
   return { id: insertedId.toString(), category, brand, model, ...extra };
 }
 
-// `camera` ausente mantém a ficha gravada; null apaga.
-async function updateProduct(id, { category, brand, model, camera }) {
+// Fichas (`camera`, `dimensions`, `enclosure`): ausente mantém a gravada; null apaga.
+async function updateProduct(id, { category, brand, model, ...specs }) {
   if (!ObjectId.isValid(id)) return false;
   const products = await getProductsCollection();
-  const change = camera === null ? { $set: { category, brand, model }, $unset: { camera: '' } }
-    : { $set: { category, brand, model, ...(camera ? { camera } : {}) } };
+  const $set = { category, brand, model };
+  const $unset = {};
+  PRODUCT_SPECS.forEach((k) => { if (specs[k] === null) $unset[k] = ''; else if (specs[k]) $set[k] = specs[k]; });
+  const change = Object.keys($unset).length ? { $set, $unset } : { $set };
   const { matchedCount } = await products.updateOne({ _id: new ObjectId(id) }, change);
   return matchedCount > 0;
 }
