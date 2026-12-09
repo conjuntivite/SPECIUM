@@ -1,7 +1,7 @@
 // Regras de encaixe de equipamentos numa caixa: rack (por U) ou quadro de comando (por mm).
 // Módulo puro (sem React/three) — testado em test/enclosureFit.test.js. Medidas em mm.
 // Spec: docs/superpowers/specs/2026-12-09-encaixe-rack-quadro-3d-design.md
-import { defaultDimensionsFor } from './dimensionDefaults.js'
+import { defaultDimensionsFor, normalize } from './dimensionDefaults.js'
 
 export const U_MM = 44.45
 export const TRAY_MM = 8 // espessura da bandeja
@@ -63,4 +63,110 @@ function firstFreeU(slots, units, height) {
   for (let u = 1; ; u++) {
     if (Array.from({ length: height }, (_, i) => u + i).every((x) => !taken.has(x))) return u
   }
+}
+
+// ---------- Rack ----------
+
+const RAIL_ORDER = [/\bregua\b/, /\b(switch|patch\s*panel)\b/, /\borganizador\b/]
+const railRank = (u) => { const i = RAIL_ORDER.findIndex((re) => re.test(normalize(u.title))); return i < 0 ? RAIL_ORDER.length : i }
+const isNobreak = (u) => /\bnobreak\b/.test(normalize(u.title))
+const rackWidth = (enclosure) => enclosure.width ?? DEFAULT_RACK_WIDTH
+const rowWidth = (list) => list.reduce((sum, u) => sum + u.dims.width, 0) + GAP_MM * Math.max(0, list.length - 1)
+
+// Agrupa peças lado a lado em linhas de largura `limit` (first-fit decreasing, mais altas primeiro).
+// Peça mais larga que o limite ganha linha própria — o veredito acusa, a arrumação não trava.
+function packRows(list, limit) {
+  const rows = []
+  ;[...list].sort((a, b) => b.dims.height - a.dims.height).forEach((u) => {
+    const row = rows.find((r) => rowWidth([...r, u]) <= limit)
+    if (row) row.push(u)
+    else rows.push([u])
+  })
+  return rows
+}
+
+// Arrumação automática: trilho 19" em cima (régua, switch/patch panel, organizador), depois as
+// bandejas; a bandeja com nobreak (mais pesado) vai por último, embaixo.
+export function autoRackLayout(units, enclosure) {
+  const measured = units.filter((u) => u.dims)
+  const rails = measured.filter((u) => u.dims.mount === 'rail19').sort((a, b) => railRank(a) - railRank(b))
+  const trays = packRows(measured.filter((u) => u.dims.mount !== 'rail19'), rackWidth(enclosure))
+    .sort((a, b) => a.some(isNobreak) - b.some(isNobreak))
+  let next = 1
+  const slots = [...rails.map((u) => [u]), ...trays].map((group) => {
+    const slot = { unit: next, keys: group.map((u) => u.key) }
+    next += rackHeightU(group)
+    return slot
+  })
+  return { slots, edited: false }
+}
+
+const slotUnits = (slot, byKey) => slot.keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
+
+export function rackUsedU(layout, units) {
+  const byKey = new Map(units.map((u) => [u.key, u]))
+  return layout.slots.reduce((sum, s) => sum + rackHeightU(slotUnits(s, byKey)), 0)
+}
+
+// Pontos comuns aos dois vereditos: peças sem medida, estimadas e a mais funda.
+function baseVerdict(units, enclosure) {
+  const missing = [...new Set(units.filter((u) => !u.dims).map((u) => u.title))]
+  const measured = units.filter((u) => u.dims)
+  const deepestUnit = measured.reduce((max, u) => (!max || u.dims.depth > max.dims.depth ? u : max), null)
+  const problems = measured.filter((u) => u.dims.depth > enclosure.depth)
+    .map((u) => `${u.title} com ${u.dims.depth} mm > ${enclosure.depth} mm de profundidade`)
+  return {
+    complete: missing.length === 0, missing, problems,
+    estimatedCount: measured.filter((u) => u.estimated).length,
+    deepest: deepestUnit ? { title: deepestUnit.title, depth: deepestUnit.dims.depth } : null,
+  }
+}
+
+function finishVerdict(base, okText, enclosure) {
+  const fits = base.complete && base.problems.length === 0
+  const estimated = base.estimatedCount ? ` (medidas estimadas em ${base.estimatedCount} itens)` : ''
+  const deep = base.deepest ? ` · mais fundo ${base.deepest.depth} mm ≤ ${enclosure.depth} mm` : ''
+  const summary = !base.complete ? `Incompleto — cadastre as medidas de: ${base.missing.join(', ')}`
+    : fits ? `${okText}${deep} ✓ cabe${estimated}`
+      : `✗ não cabe: ${base.problems.join(' · ')}${estimated}`
+  return { ...base, fits, summary }
+}
+
+export function checkRack(layout, units, enclosure) {
+  const byKey = new Map(units.map((u) => [u.key, u]))
+  const base = baseVerdict(units, enclosure)
+  const width = rackWidth(enclosure)
+  const taken = new Map()
+  let maxEnd = 0
+  layout.slots.forEach((slot) => {
+    const group = slotUnits(slot, byKey)
+    if (!group.length) return
+    const h = rackHeightU(group)
+    if (group.length > 1 || group[0].dims.mount !== 'rail19') {
+      const w = rowWidth(group)
+      if (w > width) base.problems.push(`bandeja com ${group.map((u) => u.title).join(' + ')} tem ${w} mm > ${width} mm de largura`)
+    }
+    for (let i = 0; i < h; i++) {
+      const u = slot.unit + i
+      if (taken.has(u)) base.problems.push(`${group[0].title} sobrepõe ${taken.get(u)} no U${u}`)
+      else taken.set(u, group[0].title)
+    }
+    maxEnd = Math.max(maxEnd, slot.unit + h - 1)
+  })
+  const used = rackUsedU(layout, units)
+  const lacking = Math.max(used + RACK_SPARE_U - enclosure.units, maxEnd - enclosure.units)
+  if (lacking > 0) base.problems.unshift(`faltam ${lacking}U`)
+  return finishVerdict(base, `${used} de ${enclosure.units}U (${RACK_SPARE_U}U de folga)`, enclosure)
+}
+
+// Menor rack (U, depois profundidade) que comporta; nenhum → o maior, com o motivo; sem racks → null.
+export function chooseRack(units, candidates) {
+  const racks = candidates.filter((c) => c.enclosure?.kind === 'rack')
+    .sort((a, b) => a.enclosure.units - b.enclosure.units || a.enclosure.depth - b.enclosure.depth)
+  if (!racks.length) return null
+  const tried = racks.map((box) => {
+    const layout = autoRackLayout(units, box.enclosure)
+    return { title: box.title, enclosure: box.enclosure, layout, verdict: checkRack(layout, units, box.enclosure) }
+  })
+  return tried.find((t) => t.verdict.fits) || tried.at(-1)
 }

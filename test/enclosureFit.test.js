@@ -57,3 +57,80 @@ test('syncLayout (quadro): novo item de piso vai pro piso, outro vai pra última
   assert.deepEqual(next.rows, [['1:0'], ['2:0']]);
   assert.deepEqual(next.floor, ['3:0']);
 });
+
+// ---------- Rack ----------
+const unit = (key, title, dims) => ({ key, itemId: Number(key.split(':')[0]), title, dims, estimated: false });
+const regua = unit('1:0', 'Régua', { width: 482, height: 44, depth: 60, mount: 'rail19', units: 1 });
+const sw19 = unit('2:0', 'Switch 24p', { width: 440, height: 44, depth: 200, mount: 'rail19', units: 1 });
+const dvr = unit('3:0', 'DVR 16 canais', { width: 360, height: 55, depth: 260, mount: 'shelf' });
+const nobreak = unit('4:0', 'Nobreak', { width: 150, height: 90, depth: 340, mount: 'shelf' });
+const rack = (units, depth = 450) => ({ kind: 'rack', units, depth });
+
+test('autoRackLayout: régua em cima, switch 19" depois, nobreak na última bandeja; cabe no 8U', async () => {
+  const { autoRackLayout, checkRack } = await load();
+  const units = [nobreak, dvr, sw19, regua];
+  const layout = autoRackLayout(units, rack(8));
+  assert.deepEqual(layout.slots[0], { unit: 1, keys: ['1:0'] });
+  assert.deepEqual(layout.slots[1], { unit: 2, keys: ['2:0'] });
+  assert.ok(layout.slots.at(-1).keys.includes('4:0'));
+  const verdict = checkRack(layout, units, rack(8));
+  assert.equal(verdict.fits, true);
+  assert.match(verdict.summary, /✓ cabe/);
+});
+
+test('checkRack: sem sobrar 1U de folga não cabe', async () => {
+  const { autoRackLayout, checkRack, rackUsedU } = await load();
+  const units = [regua, sw19, dvr, nobreak];
+  const layout = autoRackLayout(units, rack(20));
+  const used = rackUsedU(layout, units);
+  const verdict = checkRack(layout, units, rack(used));
+  assert.equal(verdict.fits, false);
+  assert.match(verdict.summary, /faltam 1U/);
+  assert.equal(checkRack(layout, units, rack(used + 1)).fits, true);
+});
+
+test('autoRackLayout: nobreak e switch pequeno dividem a mesma bandeja', async () => {
+  const { autoRackLayout } = await load();
+  const swSmall = unit('5:0', 'Switch 8p', { width: 158, height: 27, depth: 100, mount: 'shelf' });
+  const layout = autoRackLayout([nobreak, swSmall], rack(8));
+  assert.equal(layout.slots.length, 1);
+  assert.deepEqual(new Set(layout.slots[0].keys), new Set(['4:0', '5:0']));
+});
+
+test('checkRack: item mais largo que a bandeja não cabe e a arrumação termina', async () => {
+  const { autoRackLayout, checkRack } = await load();
+  const wide = unit('6:0', 'Gigante', { width: 500, height: 50, depth: 100, mount: 'shelf' });
+  const layout = autoRackLayout([wide], rack(8));
+  const verdict = checkRack(layout, [wide], rack(8));
+  assert.equal(verdict.fits, false);
+  assert.ok(verdict.problems.some((p) => p.includes('Gigante')));
+});
+
+test('checkRack: item mais fundo que o rack não cabe', async () => {
+  const { autoRackLayout, checkRack } = await load();
+  const deep = unit('7:0', 'NVR fundo', { width: 380, height: 55, depth: 480, mount: 'shelf' });
+  const verdict = checkRack(autoRackLayout([deep], rack(8)), [deep], rack(8));
+  assert.equal(verdict.fits, false);
+  assert.match(verdict.summary, /480 mm > 450 mm/);
+});
+
+test('checkRack: peça sem medida deixa o veredito incompleto', async () => {
+  const { autoRackLayout, checkRack } = await load();
+  const unknown = { key: '8:0', itemId: 8, title: 'Coisa', dims: null, estimated: false };
+  const units = [regua, unknown];
+  const verdict = checkRack(autoRackLayout(units, rack(8)), units, rack(8));
+  assert.equal(verdict.complete, false);
+  assert.equal(verdict.fits, false);
+  assert.deepEqual(verdict.missing, ['Coisa']);
+});
+
+test('chooseRack: menor que cabe; nenhum cabe → o maior com veredito negativo; sem racks → null', async () => {
+  const { chooseRack } = await load();
+  const units = [regua, sw19, dvr, nobreak];
+  const boxes = [12, 5, 8].map((u) => ({ title: `Rack ${u}U`, enclosure: rack(u) }));
+  assert.equal(chooseRack(units, boxes).title, 'Rack 8U');
+  const tooSmall = chooseRack(units, boxes.slice(1, 2).concat([{ title: 'Rack 4U', enclosure: rack(4) }]));
+  assert.equal(tooSmall.title, 'Rack 5U');
+  assert.equal(tooSmall.verdict.fits, false);
+  assert.equal(chooseRack(units, [{ title: 'Quadro', enclosure: { kind: 'panel', width: 1, height: 1, depth: 1 } }]), null);
+});

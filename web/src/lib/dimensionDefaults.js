@@ -2,7 +2,7 @@
 // Todos os valores são PROVISÓRIOS: o usuário vai analisar os equipamentos reais e definir depois.
 // Cada regra: casa o título normalizado (minúsculo, sem acento); a primeira que casar vence.
 
-const normalize = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+export const normalize = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const number = (t, re) => Number(t.match(re)?.[1] || 0)
 const ports = (t) => number(t, /(\d+)\s*p(?:ortas?)?\b/)
 const channels = (t) => number(t, /(\d+)\s*(?:canais|canal|ch)\b/)
