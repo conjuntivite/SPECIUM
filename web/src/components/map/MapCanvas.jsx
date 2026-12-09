@@ -15,6 +15,7 @@ import { CoverageFields, CoverageOverlay } from '@/components/map/CoverageOverla
 import { geoFrame } from '@/lib/coverage'
 import { enclosureState } from '@/lib/enclosureFit'
 import { EnclosureSummary } from '@/components/map/EnclosureSummary'
+import { EnclosureDialog } from '@/components/map/EnclosureDialog'
 
 // Dentro de um bundler, import.meta.url não resolve o worker do maplibre-gl de forma confiável —
 // precisa apontar explicitamente pro chunk que o Vite gera (?worker&url, não só ?url, senão o
@@ -445,7 +446,17 @@ export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, enclosu
                       state={enclosure}
                       itemTitle={item.title}
                       onUseSuggestion={onSwapItemProduct ? (suggested) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, suggested.title), enclosureLayout: suggested.layout }) : null}
-                    />
+                    >
+                      {/* shortcut: trocar a caixa com quantidade > 1 cria item novo e os equipamentos continuam no original (swapProduct); melhorar se usarem várias caixas iguais no mesmo orçamento */}
+                      {enclosure?.layout ? (
+                        <EnclosureDialog
+                          state={enclosure}
+                          boxes={enclosureCatalog.boxes}
+                          onChangeLayout={onSwapItemProduct ? (layout) => updateMarker(marker.id, { enclosureLayout: layout }) : null}
+                          onSwapBox={onSwapItemProduct ? (title) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, title), enclosureLayout: enclosure.layout }) : null}
+                        />
+                      ) : null}
+                    </EnclosureSummary>
                   ) : null}
                   {children.length ? <p className="mb-1 font-medium">{item.title} — equipamentos dentro</p> : null}
                   <ul className="flex flex-col gap-1">

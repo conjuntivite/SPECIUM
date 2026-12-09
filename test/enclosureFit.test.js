@@ -223,3 +223,34 @@ test('enclosureState: item que não é caixa → null', async () => {
   const { enclosureState } = await load();
   assert.equal(enclosureState({ id: 1, title: 'DVR 16 canais' }, [], { id: 'm' }, rackCatalog()), null);
 });
+
+// ---------- Edição da arrumação do rack ----------
+test('moveRackUnit: tira a peça da bandeja e cria slot no U escolhido', async () => {
+  const { moveRackUnit } = await load();
+  const layout = { slots: [{ unit: 1, keys: ['1:0'] }, { unit: 3, keys: ['4:0', '5:0'] }], edited: false };
+  const next = moveRackUnit(layout, '5:0', 7);
+  assert.deepEqual(next.slots, [{ unit: 1, keys: ['1:0'] }, { unit: 3, keys: ['4:0'] }, { unit: 7, keys: ['5:0'] }]);
+  assert.equal(next.edited, true);
+});
+
+test('joinRackSlot: põe a peça lado a lado numa bandeja existente; slot que esvazia some', async () => {
+  const { joinRackSlot } = await load();
+  const layout = { slots: [{ unit: 2, keys: ['3:0'] }, { unit: 5, keys: ['4:0'] }], edited: false };
+  const next = joinRackSlot(layout, '3:0', 5);
+  assert.deepEqual(next.slots, [{ unit: 5, keys: ['4:0', '3:0'] }]);
+  assert.equal(next.edited, true);
+});
+
+test('shiftRackSlot: sobe/desce um slot sem passar do U1', async () => {
+  const { shiftRackSlot } = await load();
+  const layout = { slots: [{ unit: 1, keys: ['1:0'] }, { unit: 3, keys: ['2:0'] }], edited: false };
+  assert.equal(shiftRackSlot(layout, 3, -1).slots[1].unit, 2);
+  assert.equal(shiftRackSlot(layout, 1, -1).slots[0].unit, 1);
+  assert.equal(shiftRackSlot(layout, 3, 2).slots[1].unit, 5);
+});
+
+test('joinRackSlot: soltar a peça na própria bandeja não a perde', async () => {
+  const { joinRackSlot } = await load();
+  const layout = { slots: [{ unit: 2, keys: ['3:0'] }], edited: false };
+  assert.deepEqual(joinRackSlot(layout, '3:0', 2).slots, [{ unit: 2, keys: ['3:0'] }]);
+});

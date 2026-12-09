@@ -53,7 +53,7 @@ export function rackHeightU(slotUnits) {
   return Math.max(1, Math.ceil((tallest + TRAY_MM) / U_MM))
 }
 
-function firstFreeU(slots, units, height) {
+export function firstFreeU(slots, units, height) {
   const byKey = new Map(units.map((u) => [u.key, u]))
   const taken = new Set()
   slots.forEach((s) => {
@@ -243,3 +243,20 @@ export function enclosureState(item, children, marker, catalog) {
 // Arrumação automática para a caixa dada (botão "Refazer arrumação automática").
 export const autoLayout = (kind, units, enclosure) => RULES_BY_KIND[kind].auto(units, enclosure)
 export const checkLayout = (kind, layout, units, enclosure) => RULES_BY_KIND[kind].check(layout, units, enclosure)
+
+// ---------- Edição da arrumação do rack (lista ao lado do 3D) ----------
+const withoutKey = (slots, key) => slots.map((s) => ({ ...s, keys: s.keys.filter((k) => k !== key) })).filter((s) => s.keys.length)
+
+// Peça vai sozinha para um slot novo começando no U escolhido (sobreposição o veredito acusa).
+export const moveRackUnit = (layout, key, unit) => ({ ...layout, slots: [...withoutKey(layout.slots, key), { unit, keys: [key] }], edited: true })
+
+// Peça entra lado a lado na bandeja que começa no U escolhido.
+export const joinRackSlot = (layout, key, unit) => (layout.slots.some((s) => s.unit === unit && s.keys.includes(key)) ? layout : {
+  ...layout, edited: true,
+  slots: withoutKey(layout.slots, key).map((s) => (s.unit === unit ? { ...s, keys: [...s.keys, key] } : s)),
+})
+
+export const shiftRackSlot = (layout, unit, delta) => ({
+  ...layout, edited: true,
+  slots: layout.slots.map((s) => (s.unit === unit ? { ...s, unit: Math.max(1, s.unit + delta) } : s)),
+})
