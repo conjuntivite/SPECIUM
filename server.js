@@ -36,7 +36,7 @@ const {
   validateAiInstructionsRequest,
 } = require('./lib/validators');
 const {
-  canAccessScreen, hashPassword, verifyPassword, generateSessionToken, SESSION_COOKIE_NAME, SESSION_TTL_MS,
+  canAccessScreen, hashPassword, verifyPassword, allowLoginAttempt, recordLoginFailure, clearLoginAttempts, generateSessionToken, SESSION_COOKIE_NAME, SESSION_TTL_MS,
   serializeSessionCookie, serializeClearSessionCookie,
 } = require('./lib/auth');
 const { geocodeAddress } = require('./lib/providers/geocoding');
@@ -82,15 +82,20 @@ async function requestHandler(request, response) {
     if (request.method === 'POST' && url.pathname === '/api/auth/register') {
       const { email, password } = validateAuthRequest(await readJson(request));
       // Conta do cadastro aberto não acessa tela nenhuma até o admin liberar (aba Usuários).
-      const user = await createUser({ email, passwordHash: hashPassword(password), screens: [] });
+      const user = await createUser({ email, passwordHash: await hashPassword(password), screens: [] });
       const token = generateSessionToken();
       await createSession(token, user.id, new Date(Date.now() + SESSION_TTL_MS));
       return sendJson(response, 201, user, { 'Set-Cookie': serializeSessionCookie(token) });
     }
     if (request.method === 'POST' && url.pathname === '/api/auth/login') {
       const { email, password } = validateAuthRequest(await readJson(request));
+      if (!allowLoginAttempt(email)) return sendJson(response, 429, { detail: 'Muitas tentativas. Tente de novo em 15 minutos.' });
       const userDoc = await findUserByEmail(email);
-      if (!userDoc || !verifyPassword(password, userDoc.passwordHash)) throw new Error('E-mail ou senha inválidos.');
+      if (!userDoc || !(await verifyPassword(password, userDoc.passwordHash))) {
+        recordLoginFailure(email);
+        throw new Error('E-mail ou senha inválidos.');
+      }
+      clearLoginAttempts(email);
       const token = generateSessionToken();
       await createSession(token, userDoc._id.toString(), new Date(Date.now() + SESSION_TTL_MS));
       const loggedInUser = { id: userDoc._id.toString(), email: userDoc.email, name: userDoc.name || null, role: userDoc.role || 'user', unrestricted: userDoc.unrestricted === true, avatar: userDoc.avatar || null, screens: Array.isArray(userDoc.screens) ? userDoc.screens : null };
@@ -112,7 +117,7 @@ async function requestHandler(request, response) {
       const { token, password } = validateResetRequest(await readJson(request));
       const userId = await consumePasswordReset(hashResetToken(token));
       if (!userId) throw new Error('Link inválido ou expirado.');
-      const user = await resetUserPassword(userId, hashPassword(password));
+      const user = await resetUserPassword(userId, await hashPassword(password));
       const sessionToken = generateSessionToken();
       await createSession(sessionToken, user.id, new Date(Date.now() + SESSION_TTL_MS));
       return sendJson(response, 200, user, { 'Set-Cookie': serializeSessionCookie(sessionToken) });
@@ -149,7 +154,7 @@ async function requestHandler(request, response) {
       const body = await readJson(request);
       const { email, password } = validateAuthRequest(body);
       const { email: _e, password: _p, ...rest } = validateUserUpdateRequest(body);
-      const created = await createUser({ email, passwordHash: hashPassword(password) });
+      const created = await createUser({ email, passwordHash: await hashPassword(password) });
       return sendJson(response, 201, Object.keys(rest).length ? await updateUser(created.id, rest) : created);
     }
     const userIdMatch = url.pathname.match(/^\/api\/users\/([a-f0-9]{24})$/i);
@@ -158,7 +163,7 @@ async function requestHandler(request, response) {
       if (!user) return sendJson(response, 401, { detail: 'Não autenticado.' });
       if (user.role !== 'admin') return sendJson(response, 403, { detail: 'Só administradores podem editar usuários.' });
       const { password, ...rest } = validateUserUpdateRequest(await readJson(request));
-      const patch = password ? { ...rest, passwordHash: hashPassword(password) } : rest;
+      const patch = password ? { ...rest, passwordHash: await hashPassword(password) } : rest;
       const updated = await updateUser(userIdMatch[1], patch);
       if (!updated) return sendJson(response, 404, { detail: 'Usuário não encontrado.' });
       return sendJson(response, 200, updated);
@@ -504,7 +509,7 @@ function startServer() {
   server.listen(PORT, HOST, async () => {
     const { DEV_EMAIL, DEV_PASSWORD } = process.env;
     if (DEV_EMAIL && DEV_PASSWORD) {
-      await seedDevAdmin({ email: DEV_EMAIL, passwordHash: hashPassword(DEV_PASSWORD) });
+      await seedDevAdmin({ email: DEV_EMAIL, passwordHash: await hashPassword(DEV_PASSWORD) });
       console.log(`Usuário dev (admin) pronto: ${DEV_EMAIL}`);
     }
     console.log(`SPECIUM em http://localhost:${PORT}`);

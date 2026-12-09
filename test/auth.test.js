@@ -2,26 +2,36 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  hashPassword, verifyPassword, generateSessionToken,
+  hashPassword, verifyPassword, generateSessionToken, allowLoginAttempt, recordLoginFailure, clearLoginAttempts,
   serializeSessionCookie, serializeClearSessionCookie,
 } = require('../lib/auth');
 
-test('hashes a password with a random salt and verifies it back correctly', () => {
-  const stored = hashPassword('correct horse battery staple');
+test('hashes a password with a random salt and verifies it back correctly', async () => {
+  const stored = await hashPassword('correct horse battery staple');
   assert.match(stored, /^[0-9a-f]{32}:[0-9a-f]{128}$/);
-  assert.equal(verifyPassword('correct horse battery staple', stored), true);
-  assert.equal(verifyPassword('wrong password', stored), false);
+  assert.equal(await verifyPassword('correct horse battery staple', stored), true);
+  assert.equal(await verifyPassword('wrong password', stored), false);
 });
 
-test('two hashes of the same password use different salts', () => {
-  const first = hashPassword('same-password');
-  const second = hashPassword('same-password');
+test('two hashes of the same password use different salts', async () => {
+  const first = await hashPassword('same-password');
+  const second = await hashPassword('same-password');
   assert.notEqual(first, second);
 });
 
-test('rejects a malformed stored hash instead of throwing', () => {
-  assert.equal(verifyPassword('anything', 'not-a-valid-hash'), false);
-  assert.equal(verifyPassword('anything', ''), false);
+test('rejects a malformed stored hash instead of throwing', async () => {
+  assert.equal(await verifyPassword('anything', 'not-a-valid-hash'), false);
+  assert.equal(await verifyPassword('anything', ''), false);
+});
+
+test('login: 10 falhas em 15 min bloqueiam o e-mail; acerto zera; janela passa', () => {
+  const t0 = 1_000_000;
+  for (let i = 0; i < 10; i += 1) recordLoginFailure('a@x', t0);
+  assert.equal(allowLoginAttempt('a@x', t0), false);
+  assert.equal(allowLoginAttempt('b@x', t0), true);
+  assert.equal(allowLoginAttempt('a@x', t0 + 15 * 60 * 1000 + 1), true);
+  clearLoginAttempts('a@x');
+  assert.equal(allowLoginAttempt('a@x', t0), true);
 });
 
 test('generates a session token as 64 hex characters', () => {
