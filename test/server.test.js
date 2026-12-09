@@ -1317,3 +1317,16 @@ test('catálogo (products, categories, groups, resources) exige login', async (t
   const fetch = await loggedInFetch(baseUrl, t);
   assert.equal((await fetch(`${baseUrl}/api/categories`)).status, 200);
 });
+
+test('corpo JSON acima de 1 MB responde 400 em vez de ficar sem resposta', async (t) => {
+  const server = http.createServer(requestHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const response = await globalThis.fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'a@b.com', password: 'x'.repeat(1_100_000) }),
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).detail, /muito grande/);
+});
