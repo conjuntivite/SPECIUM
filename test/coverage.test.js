@@ -94,3 +94,31 @@ test('lente: focal + sensor → ângulo de visão (bate com o cálculo de lentes
   near(lensAngle(2.8, width['1/1.8"']), 104.3, 0.1);
   near(focalForAngle(lensAngle(6, width['1/2.7"']), width['1/2.7"']), 6, 1e-9);
 });
+
+test('simulate: distância real, px no rosto/placa e faixa IEC no alvo', async () => {
+  const { simulate, verticalAngle, bandFor } = await load();
+  const s = simulate({ resolution: 1920, angle: 90, height: 3, targetDistance: 6 });
+  near(s.face.distance, Math.hypot(6, 1.4), 1e-9);
+  near(s.face.ppm, 1920 / (2 * s.face.distance), 1e-9);
+  assert.equal(s.face.px, Math.round(s.face.ppm * 0.16));
+  near(s.plate.distance, Math.hypot(6, 2.5), 1e-9);
+  near(s.tilt, Math.atan2(1.4, 6) * 180 / Math.PI, 1e-9);
+  assert.equal(s.face.band.label, 'Perceber'); // ~156 px/m
+  near(verticalAngle(90), 2 * Math.atan(9 / 16) * 180 / Math.PI, 1e-9);
+  assert.equal(bandFor(19).label, 'Abaixo de Visão geral');
+  assert.equal(bandFor(250).label, 'Caracterizar');
+});
+
+test('simulate: câmera abaixo do rosto olha pra cima; alvo muito longe dá 1 px', async () => {
+  const { simulate } = await load();
+  assert.ok(simulate({ resolution: 1920, angle: 90, height: 1, targetDistance: 6 }).tilt < 0);
+  assert.equal(simulate({ resolution: 1280, angle: 120, height: 3, targetDistance: 200 }).face.px, 1);
+});
+
+test('simulationOf: marker antigo cai nos padrões; limites aplicados', async () => {
+  const { simulationOf } = await load();
+  const s = simulationOf({ lat: 0, lng: 0 }, 2560);
+  assert.deepEqual([s.height, s.targetDistance, s.sensor, s.resolution, s.angle], [3, 6, '1/2.8"', 2560, 90]);
+  assert.equal(simulationOf({ height: 99, targetDistance: 0.1, sensor: 'x' }).height, 30);
+  assert.equal(simulationOf({ targetDistance: 0.1 }).targetDistance, 1);
+});

@@ -146,3 +146,40 @@ export function coverageFromHandle(marker, shape, frame, point) {
   if (shape === 'circle') return { range }
   return { range, heading: (((Math.atan2(x, y) * 180) / Math.PI) + 360) % 360 }
 }
+
+// --- Simulação da visão da câmera (rosto e placa no ponto crítico) ---
+export const SIM_DEFAULTS = { height: 3, targetDistance: 6 }
+export const SIM_LIMITS = { height: [1, 30], targetDistance: [1, 200] }
+// Largura real (m) e altura do chão (m) de cada alvo: rosto adulto e placa Mercosul.
+export const TARGETS = { face: { width: 0.16, elevation: 1.6 }, plate: { width: 0.4, elevation: 0.5 } }
+
+// Ângulo vertical (°) a partir do horizontal, assumindo imagem 16:9.
+export const verticalAngle = (angle) => (2 * Math.atan(Math.tan(toRad(Math.min(angle, 170)) / 2) * 9 / 16) * 180) / Math.PI
+
+export const bandFor = (ppm) => DENSITY_BANDS.find((band) => ppm >= band.ppm) ?? { label: 'Abaixo de Visão geral', color: null }
+
+export function simulationOf(marker, defaultResolution) {
+  const { resolution, angle } = coverageOf(marker, defaultResolution)
+  const num = (key) => (Number.isFinite(marker[key]) ? clamp(marker[key], SIM_LIMITS[key]) : SIM_DEFAULTS[key])
+  return {
+    resolution,
+    angle,
+    sensor: SENSORS.some(([name]) => name === marker.sensor) ? marker.sensor : DEFAULT_SENSOR,
+    height: num('height'),
+    targetDistance: num('targetDistance'),
+  }
+}
+
+// Tilt mira o rosto; positivo = olhando pra baixo.
+export function simulate({ resolution, angle, height, targetDistance }) {
+  const shot = ({ width, elevation }) => {
+    const distance = Math.hypot(targetDistance, height - elevation)
+    const ppm = pixelDensity(resolution, angle, distance)
+    return { distance, ppm, px: Math.max(1, Math.round(ppm * width)), band: bandFor(ppm) }
+  }
+  return {
+    tilt: (Math.atan2(height - TARGETS.face.elevation, targetDistance) * 180) / Math.PI,
+    face: shot(TARGETS.face),
+    plate: shot(TARGETS.plate),
+  }
+}
