@@ -33,3 +33,16 @@ export function itemCategory(title, detected, categoryValues) {
   const matches = categoryValues.filter((value) => title === value || title.startsWith(`${value} `))
   return matches.sort((a, b) => b.length - a.length)[0] ?? null
 }
+
+// Depois de separar uma unidade (swapProduct), a vista que não estava aberta (mapa ou planta) pode ter
+// mais marcadores do item antigo que a quantidade nova: o último passa pro item novo, sem a lente salva
+// (resolução/ângulo/sensor eram do modelo antigo). Devolve o mesmo objeto quando não há o que mudar.
+export function rebalanceLayout(layout, fromId, toId, fromQuantity) {
+  const markers = layout?.markers || []
+  const own = markers.filter((m) => m.itemId === fromId)
+  if (own.length <= fromQuantity) return layout
+  const moved = own.at(-1)
+  // eslint-disable-next-line no-unused-vars
+  const { resolution, angle, sensor, ...rest } = moved
+  return { ...layout, markers: markers.map((m) => (m === moved ? { ...rest, itemId: toId } : m)) }
+}

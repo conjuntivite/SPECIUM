@@ -5,7 +5,7 @@ import { angleFromTitle, resolutionFromTitle } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
-import { itemCategory, swapProduct } from '@/lib/budgetItems'
+import { itemCategory, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
 
 // Nó tem 220px de largura — 300px de passo deixa ~80px de vão entre eles.
 const NODE_SPACING_X = 300
@@ -378,6 +378,13 @@ export function useBudget(budgetId) {
       }
     }
     if (result.items !== items) setItems(result.items)
+    if (result.targetId !== itemId) {
+      // A vista aberta reescreve o próprio layout no próximo emit (já com o marcador trocado); o ajuste
+      // vale pra vista fechada, que pode ficar com mais câmeras do item antigo que a quantidade nova.
+      const left = result.items.find((it) => it.id === itemId).quantity
+      setMapLayout((prev) => rebalanceLayout(prev, itemId, result.targetId, left))
+      setFloorPlanLayout((prev) => rebalanceLayout(prev, itemId, result.targetId, left))
+    }
     return result.targetId
   }, [items])
 

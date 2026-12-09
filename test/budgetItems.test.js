@@ -41,3 +41,13 @@ test('itemCategory: usa a detectada; sem ela, o começo do título (categoria ma
   assert.equal(itemCategory('Câmera IP', undefined, values), 'Câmera IP'); // item genérico: o título é a categoria
   assert.equal(itemCategory('Cabo UTP', undefined, values), null);
 });
+
+test('rebalanceLayout: marcador excedente do item antigo vai pro item novo, sem a lente salva', async () => {
+  const { rebalanceLayout } = await load();
+  const layout = { markers: [{ id: 'a', itemId: 1, angle: 30 }, { id: 'b', itemId: 1, angle: 40, resolution: 2560, sensor: '1/3"' }], lines: [] };
+  const out = rebalanceLayout(layout, 1, 9, 1);
+  assert.deepEqual(out.markers, [{ id: 'a', itemId: 1, angle: 30 }, { id: 'b', itemId: 9 }]);
+  assert.deepEqual(out.lines, []);
+  assert.equal(rebalanceLayout(layout, 1, 9, 2), layout);
+  assert.deepEqual(rebalanceLayout({}, 1, 9, 0), {}); // vista vazia não quebra
+});
