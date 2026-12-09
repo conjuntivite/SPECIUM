@@ -42,6 +42,17 @@ export const DENSITY_BANDS = [
 const METERS_PER_DEGREE = 111320
 const toRad = (deg) => (deg * Math.PI) / 180
 
+// Largura útil do sensor (mm) por formato — a mesma tabela que o cálculo de lentes da Intelbras usa
+// (o nome em polegadas é comercial, não dá pra derivar a largura dele). Padrão: 1/2.8", o mais comum.
+export const SENSORS = [
+  ['1/4"', 3.2], ['1/3"', 4.8], ['1/2.9"', 5.45], ['1/2.8"', 5.6], ['1/2.7"', 5.8], ['1/2.5"', 6.2], ['1/2"', 6.4], ['1/1.8"', 7.2],
+]
+export const DEFAULT_SENSOR = '1/2.8"'
+export const FOCAL_LIMITS = [1, 50]
+// Ângulo de visão horizontal (°) de uma lente de `focal` mm num sensor de `sensorWidth` mm, e o inverso.
+export const lensAngle = (focal, sensorWidth) => (2 * Math.atan(sensorWidth / (2 * focal)) * 180) / Math.PI
+export const focalForAngle = (angle, sensorWidth) => sensorWidth / (2 * Math.tan(toRad(Math.min(angle, 170)) / 2))
+
 // Mapa: lat/lng reais. Aproximação plana ao redor do ponto — sobra pra alcance de dezenas de metros.
 export const geoFrame = {
   toMeters: (c, p) => ({ x: (p.lng - c.lng) * METERS_PER_DEGREE * Math.cos(toRad(c.lat)), y: (p.lat - c.lat) * METERS_PER_DEGREE }),

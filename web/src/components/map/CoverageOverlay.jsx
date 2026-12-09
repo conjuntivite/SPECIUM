@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Marker, Polygon } from 'react-leaflet'
 import L from 'leaflet'
 import {
-  COVERAGE_LIMITS, DENSITY_BANDS, RESOLUTIONS, bandLimits, coverageBands, coverageFromHandle, coverageHandle, coverageOf, coveragePolygon, pixelDensity,
+  COVERAGE_LIMITS, DEFAULT_SENSOR, DENSITY_BANDS, FOCAL_LIMITS, RESOLUTIONS, SENSORS, bandLimits, coverageBands, coverageFromHandle, coverageHandle, coverageOf, coveragePolygon, focalForAngle, lensAngle, pixelDensity,
 } from '@/lib/coverage'
 
 // Área de cobertura de um equipamento (câmera, central de alarme sem fio...) — usada igual pelo
@@ -80,8 +80,8 @@ export function CoverageOverlay({ marker, coverage: { shape, resolution }, frame
   )
 }
 
-function NumberField({ label, unit, value, limits, onCommit }) {
-  const rounded = Math.round(value)
+function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
+  const rounded = Number(value.toFixed(precision))
   const commit = (e) => {
     const next = Number(e.target.value)
     if (Number.isFinite(next) && e.target.value !== '') onCommit(limits ? Math.min(limits[1], Math.max(limits[0], next)) : next)
@@ -96,6 +96,7 @@ function NumberField({ label, unit, value, limits, onCommit }) {
           key={rounded}
           type="number"
           defaultValue={rounded}
+          step={precision ? 10 ** -precision : undefined}
           onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }}
           className="w-16 rounded border border-gray-300 bg-white px-1.5 py-0.5 text-right text-black"
@@ -111,10 +112,29 @@ function NumberField({ label, unit, value, limits, onCommit }) {
 // visual, aqui é pra acertar valor exato.
 export function CoverageFields({ marker, coverage: { shape, resolution: defaultResolution }, onChange }) {
   const { heading, range, angle, resolution } = coverageOf(marker, defaultResolution)
+  // Só o sensor fica salvo; a focal é derivada do ângulo — editar qualquer um dos dois mantém o outro coerente.
+  const sensor = SENSORS.some(([name]) => name === marker.sensor) ? marker.sensor : DEFAULT_SENSOR
+  const sensorWidth = Object.fromEntries(SENSORS)[sensor]
+  const focal = focalForAngle(angle, sensorWidth)
   return (
     <div className="mb-2 flex flex-col gap-1.5">
       <p className="font-medium">Área de cobertura</p>
       <NumberField label="Alcance" unit="m" value={range} limits={COVERAGE_LIMITS.range} onCommit={(v) => onChange({ range: v })} />
+      {shape === 'camera' ? (
+        <>
+          <label className="flex items-center justify-between gap-2 text-sm">
+            Sensor
+            <select
+              value={sensor}
+              onChange={(e) => onChange({ sensor: e.target.value, angle: lensAngle(focal, Object.fromEntries(SENSORS)[e.target.value]) })}
+              className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-black"
+            >
+              {SENSORS.map(([name]) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <NumberField label="Distância focal" unit="mm" precision={1} value={focal} limits={FOCAL_LIMITS} onCommit={(v) => onChange({ angle: lensAngle(v, sensorWidth) })} />
+        </>
+      ) : null}
       {shape !== 'circle' ? (
         <>
           <NumberField label={shape === 'camera' ? 'Ângulo de visão' : 'Ângulo'} unit="°" value={angle} limits={COVERAGE_LIMITS.angle} onCommit={(v) => onChange({ angle: v })} />

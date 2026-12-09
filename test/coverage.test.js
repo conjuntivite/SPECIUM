@@ -85,3 +85,12 @@ test('coverageOf: marker sem valores salvos usa o padrão; valores fora do limit
   assert.equal(coverageOf({ range: 99999, angle: 1 }).range, 500);
   assert.equal(coverageOf({ range: 99999, angle: 1 }).angle, 10);
 });
+
+test('lente: focal + sensor → ângulo de visão (bate com o cálculo de lentes da Intelbras) e o inverso', async () => {
+  const { SENSORS, focalForAngle, lensAngle } = await load();
+  const width = Object.fromEntries(SENSORS);
+  near(lensAngle(2.8, width['1/2.8"']), 90, 1e-9);
+  near(lensAngle(2.8, width['1/3"']), 81.2, 0.1);
+  near(lensAngle(2.8, width['1/1.8"']), 104.3, 0.1);
+  near(focalForAngle(lensAngle(6, width['1/2.7"']), width['1/2.7"']), 6, 1e-9);
+});
