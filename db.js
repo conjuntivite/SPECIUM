@@ -547,12 +547,13 @@ function toPublicUser(doc) {
   };
 }
 
-async function createUser({ email, passwordHash, name = null }) {
+async function createUser({ email, passwordHash, name = null, screens }) {
   const users = await getUsersCollection();
   if (await users.findOne({ email })) throw new Error('Já existe uma conta com esse e-mail.');
   // Toda conta nasce "user" — virar admin é uma promoção manual (cadastro de usuários, admin-only),
   // nunca uma escolha do próprio registro.
-  const doc = { email, passwordHash, name, role: 'user', createdAt: new Date() };
+  // `screens` ausente = todas as telas (contas antigas e as do admin); o cadastro aberto manda [] (nenhuma até o admin liberar).
+  const doc = { email, passwordHash, name, role: 'user', ...(Array.isArray(screens) ? { screens } : {}), createdAt: new Date() };
   const { insertedId } = await users.insertOne(doc);
   return toPublicUser({ _id: insertedId, ...doc });
 }

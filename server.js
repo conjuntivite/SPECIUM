@@ -81,7 +81,8 @@ async function requestHandler(request, response) {
     }
     if (request.method === 'POST' && url.pathname === '/api/auth/register') {
       const { email, password } = validateAuthRequest(await readJson(request));
-      const user = await createUser({ email, passwordHash: hashPassword(password) });
+      // Conta do cadastro aberto não acessa tela nenhuma até o admin liberar (aba Usuários).
+      const user = await createUser({ email, passwordHash: hashPassword(password), screens: [] });
       const token = generateSessionToken();
       await createSession(token, user.id, new Date(Date.now() + SESSION_TTL_MS));
       return sendJson(response, 201, user, { 'Set-Cookie': serializeSessionCookie(token) });

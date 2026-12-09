@@ -54,9 +54,16 @@ async function loggedInFetch(baseUrl, t, screens) {
     const client = await MongoClient.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017');
     try { await fn(client.db(process.env.MONGODB_DB || 'comprador_inviolavel').collection('users')); } finally { await client.close(); }
   };
-  if (screens) await withUsers((users) => users.updateOne({ email }, { $set: { screens } }));
+  // Cadastro aberto nasce sem telas; o padrão dos testes é a conta com todas (sem `screens`).
+  await withUsers((users) => users.updateOne({ email }, screens ? { $set: { screens } } : { $unset: { screens: '' } }));
   t.after(() => withUsers((users) => users.deleteOne({ email })));
   return (url, init = {}) => globalThis.fetch(url, { ...init, headers: { ...init.headers, Cookie: cookie } });
+}
+
+// Cadastro aberto nasce sem telas: conta de teste criada direto pela rota ganha todas (tira `screens`).
+async function grantAllScreens(email) {
+  const client = await MongoClient.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017');
+  try { await client.db(process.env.MONGODB_DB || 'comprador_inviolavel').collection('users').updateOne({ email }, { $unset: { screens: '' } }); } finally { await client.close(); }
 }
 
 function fakeAmazonBrowser(items) {
@@ -1013,6 +1020,7 @@ test('POST /api/budgets/:id/floorplan grava a imagem em disco, serve de volta, r
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'senha12345' }),
   });
   assert.equal(registered.status, 201);
+  await grantAllScreens(email);
   const cookie = registered.headers.getSetCookie()[0].split(';')[0];
 
   // Sem endpoint de exclusão de usuário no app — limpeza direta no Mongo só pro teste não deixar
@@ -1059,6 +1067,7 @@ test('POST /api/budgets/:id/floorplan grava a imagem em disco, serve de volta, r
   const otherRegistered = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: otherUser, password: 'senha12345' }),
   });
+  await grantAllScreens(otherUser);
   const otherCookie = otherRegistered.headers.getSetCookie()[0].split(';')[0];
   t.after(async () => {
     const client = await MongoClient.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017');
@@ -1275,4 +1284,24 @@ test('GET /api/map/config exige login e devolve a chave ArcGIS do satélite (ou 
 
   delete process.env.ARCGIS_API_KEY;
   assert.deepEqual(await (await fetch(`${baseUrl}/api/map/config`)).json(), { arcgisKey: null });
+});
+
+test('cadastro aberto cria conta sem telas: login funciona, telas dão 403', async (t) => {
+  const server = http.createServer(requestHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const email = `__teste__cadastro-${Date.now()}@example.com`;
+  t.after(async () => {
+    const client = await MongoClient.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017');
+    try { await client.db(process.env.MONGODB_DB || 'comprador_inviolavel').collection('users').deleteOne({ email }); } finally { await client.close(); }
+  });
+  const registered = await globalThis.fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'senha12345' }),
+  });
+  assert.equal(registered.status, 201);
+  assert.deepEqual((await registered.json()).screens, []);
+  const Cookie = registered.headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await globalThis.fetch(`${baseUrl}/api/budgets`, { headers: { Cookie } })).status, 403);
+  assert.equal((await globalThis.fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie } })).status, 200);
 });

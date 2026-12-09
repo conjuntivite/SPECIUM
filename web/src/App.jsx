@@ -13,6 +13,8 @@ import { SmtpSettingsView } from '@/components/settings/SmtpSettingsView'
 import { LoginView } from '@/components/auth/LoginView'
 import { useAuth } from '@/hooks/useAuth'
 import { allowedScreens } from '@/lib/screens'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 function App() {
   const auth = useAuth()
@@ -36,6 +38,23 @@ function App() {
   const adminTabs = auth.user.role === 'admin' ? ['users', 'ai-settings', 'smtp-settings'] : []
   const currentTab = allowed.includes(activeTab) || adminTabs.includes(activeTab) ? activeTab : (allowed[0] || adminTabs[0] || '')
   const goTo = (tab) => { if (allowed.includes(tab)) setActiveTab(tab) }
+
+  // Conta do cadastro aberto nasce sem telas (server.js) até o admin liberar.
+  if (!allowed.length && !adminTabs.length) {
+    return (
+      <main className="flex min-h-screen items-center justify-center p-6">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle>Conta criada</CardTitle>
+            <CardDescription>Peça ao administrador para liberar as telas da sua conta ({auth.user.email}).</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" onClick={auth.logout}>Sair</Button>
+          </CardContent>
+        </Card>
+      </main>
+    )
+  }
 
   return (
     <ViewTabs
