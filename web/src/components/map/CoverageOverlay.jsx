@@ -37,8 +37,9 @@ export function CoverageLegend() {
   )
 }
 
-// Câmera sem ângulo salvo usa o da lente do título do produto (angleFromTitle), se houver.
-const withTitleAngle = (marker, angle) => (Number.isFinite(marker.angle) || angle == null ? marker : { ...marker, angle })
+// Lente achada no título do produto (angleFromTitle) manda no ângulo, mesmo que a câmera tenha outro salvo;
+// sem lente no título vale o salvo/padrão e o consultor edita.
+const withTitleAngle = (marker, angle) => (angle == null ? marker : { ...marker, angle })
 
 // `interactive: false` no polígono: ele fica só como desenho — clique nele tem que continuar
 // chegando no mapa (colocar equipamento) e nos ícones por baixo.
@@ -85,6 +86,7 @@ export function CoverageOverlay({ marker: saved, coverage: { shape, resolution, 
   )
 }
 
+// Sem onCommit o campo fica só leitura (valor que vem do produto).
 function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
   const rounded = Number(value.toFixed(precision))
   const commit = (e) => {
@@ -101,10 +103,12 @@ function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
           key={rounded}
           type="number"
           defaultValue={rounded}
+          readOnly={!onCommit}
+          title={onCommit ? undefined : 'Vem da lente no nome da câmera'}
           step={precision ? 10 ** -precision : undefined}
           onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }}
-          className="w-16 rounded border border-gray-300 bg-white px-1.5 py-0.5 text-right text-black"
+          className={`w-16 rounded border border-gray-300 px-1.5 py-0.5 text-right text-black ${onCommit ? 'bg-white' : 'bg-gray-100'}`}
         />
         {unit}
       </span>
@@ -117,6 +121,7 @@ function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
 // visual, aqui é pra acertar valor exato.
 export function CoverageFields({ marker: saved, coverage: { shape, resolution: defaultResolution, angle: titleAngle }, onChange }) {
   const marker = withTitleAngle(saved, titleAngle)
+  const lensFromTitle = shape === 'camera' && titleAngle != null
   const { heading, range, angle, resolution } = coverageOf(marker, defaultResolution)
   // A focal é derivada do ângulo. Sensor não aparece (confundia o consultor): 1/2.8", ou o que uma câmera antiga já tinha salvo.
   const sensor = SENSORS.some(([name]) => name === marker.sensor) ? marker.sensor : DEFAULT_SENSOR
@@ -128,12 +133,12 @@ export function CoverageFields({ marker: saved, coverage: { shape, resolution: d
       <NumberField label="Alcance" unit="m" value={range} limits={COVERAGE_LIMITS.range} onCommit={(v) => onChange({ range: v })} />
       {shape === 'camera' ? (
         <>
-          <NumberField label="Distância focal" unit="mm" precision={1} value={focal} limits={FOCAL_LIMITS} onCommit={(v) => onChange({ angle: lensAngle(v, sensorWidth) })} />
+          <NumberField label="Distância focal" unit="mm" precision={1} value={focal} limits={FOCAL_LIMITS} onCommit={lensFromTitle ? null : (v) => onChange({ angle: lensAngle(v, sensorWidth) })} />
         </>
       ) : null}
       {shape !== 'circle' ? (
         <>
-          <NumberField label={shape === 'camera' ? 'Ângulo de visão' : 'Ângulo'} unit="°" value={angle} limits={COVERAGE_LIMITS.angle} onCommit={(v) => onChange({ angle: v })} />
+          <NumberField label={shape === 'camera' ? 'Ângulo de visão' : 'Ângulo'} unit="°" value={angle} limits={COVERAGE_LIMITS.angle} onCommit={lensFromTitle ? null : (v) => onChange({ angle: v })} />
           <NumberField label="Direção" unit="°" value={heading} onCommit={(v) => onChange({ heading: ((v % 360) + 360) % 360 })} />
         </>
       ) : null}
@@ -160,7 +165,7 @@ export function CoverageFields({ marker: saved, coverage: { shape, resolution: d
             ))}
             <li>No alcance ({Math.round(range)} m): {Math.round(pixelDensity(resolution, angle, range))} px/m</li>
           </ul>
-          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} onChange={onChange} />
+          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} lensFromTitle={lensFromTitle} onChange={onChange} />
         </>
       ) : null}
     </div>

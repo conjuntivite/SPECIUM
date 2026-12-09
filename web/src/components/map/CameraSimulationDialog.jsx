@@ -72,7 +72,8 @@ function SimColumn({ title, lens, scenario, children }) {
 
 // Botão "Simular visão" + janela: câmera do cliente × alternativa, no mesmo cenário.
 // Altura e distância gravam na câmera; a alternativa só grava no "Usar esta na câmera".
-export function CameraSimulationDialog({ marker, defaultResolution, onChange }) {
+// lensFromTitle: a lente vem do produto, então não há "Usar esta" — trocar a lente é trocar o produto no orçamento.
+export function CameraSimulationDialog({ marker, defaultResolution, lensFromTitle, onChange }) {
   const sim = simulationOf(marker, defaultResolution)
   const client = { resolution: sim.resolution, sensor: sim.sensor, focal: focalForAngle(sim.angle, sensorWidth(sim.sensor)) }
   const [alternative, setAlternative] = useState(client)
@@ -116,12 +117,14 @@ export function CameraSimulationDialog({ marker, defaultResolution, onChange }) 
               <Field id="sim-alt-focal" label="Distância focal" unit="mm">
                 <NumberInput id="sim-alt-focal" value={Number(alternative.focal.toFixed(1))} step={0.1} limits={FOCAL_LIMITS} onCommit={(focal) => setAlt({ focal })} />
               </Field>
-              <Button
-                size="sm"
-                onClick={() => onChange({ resolution: alternative.resolution, sensor: alternative.sensor, angle: lensAngle(alternative.focal, sensorWidth(alternative.sensor)) })}
-              >
-                Usar esta na câmera
-              </Button>
+              {lensFromTitle ? null : (
+                <Button
+                  size="sm"
+                  onClick={() => onChange({ resolution: alternative.resolution, sensor: alternative.sensor, angle: lensAngle(alternative.focal, sensorWidth(alternative.sensor)) })}
+                >
+                  Usar esta na câmera
+                </Button>
+              )}
             </div>
           </SimColumn>
         </div>
