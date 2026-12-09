@@ -142,3 +142,18 @@ test('lensFromTitle: resolução e ângulo do nome da câmera; null no que o nom
   assert.equal(lensFromTitle('Câmera VIPC 1230B FULL HD 2,8MM').resolution, 1920);
   assert.deepEqual(lensFromTitle('Câmera IP Intelbras VIP 1220 B G4'), { resolution: null, angle: null });
 });
+
+test('groundBands: faixas no chão em ordem, recortadas entre a borda de baixo e a de cima da imagem', async () => {
+  const { groundBands, verticalAngle } = await load();
+  const bands = groundBands({ resolution: 1920, angle: 90, height: 3, tilt: 14 });
+  const nearEdge = 3 / Math.tan(((14 + verticalAngle(90) / 2) * Math.PI) / 180);
+  near(bands[0].from, nearEdge, 1e-6);
+  bands.forEach((b, i) => { assert.ok(b.to > b.from); if (i) assert.equal(b.from, bands[i - 1].to); });
+  // Câmera olhando pra cima do horizonte: a última faixa vai até onde a densidade acaba (Visão geral, 20 px/m).
+  const last = bands.at(-1);
+  near(Math.hypot(last.to, 3), 1920 / (20 * 2), 1e-6);
+  assert.equal(last.label, 'Visão geral');
+  // Tilt íngreme: a borda de cima encosta no chão e corta as faixas longas.
+  const steep = groundBands({ resolution: 1920, angle: 90, height: 3, tilt: 60 });
+  near(steep.at(-1).to, 3 / Math.tan(((60 - verticalAngle(90) / 2) * Math.PI) / 180));
+});

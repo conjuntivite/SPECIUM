@@ -2,77 +2,16 @@ import { useState } from 'react'
 import { getCategories, getProducts } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CameraView3D } from '@/components/map/CameraView3D'
 import { PixelPreview } from '@/components/map/PixelPreview'
 import {
-  DEFAULT_SENSOR, FOCAL_LIMITS, RESOLUTIONS, SENSORS, SIM_LIMITS, focalForAngle, lensAngle, lensFromTitle, simulate, simulationOf,
+  RESOLUTIONS, SENSORS, SIM_LIMITS, TILT_LIMITS, autoTilt, coverageOf, focalForAngle, lensFromTitle, simulate, simulationOf, verticalAngle,
 } from '@/lib/coverage'
 
-const sensorWidth = (sensor) => Object.fromEntries(SENSORS)[sensor]
-const resolutionLabel = (resolution) => RESOLUTIONS.find(([width]) => width === resolution)?.[1] ?? `${resolution}px`
-const clamp = (value, [min, max]) => Math.min(max, Math.max(min, value))
+const resolutionLabel = (resolution) => RESOLUTIONS.find(([width]) => width === resolution)?.[1] ?? `${resolution} px`
 const fmt = (value, digits = 1) => value.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
-// Campo numérico não controlado (dá pra digitar sem o valor pular pro limite no meio do número); grava no blur/Enter.
-function NumberInput({ id, value, limits, step, onCommit }) {
-  return (
-    <Input
-      id={id}
-      key={value}
-      type="number"
-      step={step}
-      defaultValue={value}
-      onBlur={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onCommit(clamp(v, limits)) }}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }}
-      className="w-24 text-right tabular-nums"
-    />
-  )
-}
-
-function Field({ id, label, unit, children }) {
-  return (
-    <label htmlFor={id} className="flex items-center justify-between gap-2">
-      <span>{label}</span>
-      <span className="flex items-center gap-1">{children}<span className="text-muted-foreground">{unit}</span></span>
-    </label>
-  )
-}
-
-function ShotRow({ kind, title, shot }) {
-  return (
-    <div className="flex items-center gap-3">
-      <PixelPreview kind={kind} px={shot.px} label={`${title} visto pela câmera: ${shot.px} px de largura`} />
-      <div className="flex flex-col">
-        <span className="font-medium">{title}</span>
-        <span className="tabular-nums">{shot.px} px · {Math.round(shot.ppm)} px/m</span>
-        <span className="text-muted-foreground">{shot.band.label}</span>
-      </div>
-    </div>
-  )
-}
-
-// Uma coluna da comparação: a lente (resolução, focal; sensor fica fora da tela) no cenário comum (altura e distância).
-function SimColumn({ title, lens, scenario, children }) {
-  const angle = lensAngle(lens.focal, sensorWidth(lens.sensor))
-  const result = simulate({ resolution: lens.resolution, angle, ...scenario })
-  return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
-      <h3 className="font-medium">{title}</h3>
-      <p className="text-muted-foreground tabular-nums">
-        {resolutionLabel(lens.resolution)} · {fmt(lens.focal)} mm · {fmt(angle, 0)}°
-      </p>
-      <CameraView3D angle={angle} {...scenario} />
-      <ShotRow kind="face" title="Rosto" shot={result.face} />
-      <ShotRow kind="plate" title="Placa" shot={result.plate} />
-      {children}
-    </section>
-  )
-}
-
-// Botão "Simular visão" + janela: câmera do cliente × alternativa, no mesmo cenário.
-// Altura e distância gravam na câmera; a alternativa só grava no "Usar esta na câmera".
 // Mesmo título que o item ganha no orçamento (BudgetCanvas.composeProductTitle) — é dele que sai a lente.
 const productTitle = (product) => `${product.category} ${product.brand} ${product.model}`.trim()
 
@@ -83,34 +22,90 @@ async function loadCameras() {
   return products.filter((p) => cameraCategories.has(p.category))
 }
 
-// Botão "Simular visão" + janela: câmera do cliente × uma câmera cadastrada, no mesmo cenário.
-// Altura e distância gravam na câmera. A alternativa só existe na janela: resolução e lente vêm do nome
-// do produto; o que o nome não traz o consultor informa ali.
-export function CameraSimulationDialog({ marker, defaultResolution, onChange }) {
+// Valores da instalação gravados na câmera; tilt sem valor salvo = automático (mira o rosto).
+function installationOf(marker, defaultResolution) {
+  const { height, targetDistance } = simulationOf(marker, defaultResolution)
+  return {
+    height,
+    targetDistance,
+    heading: coverageOf(marker, defaultResolution).heading,
+    tilt: Number.isFinite(marker.tilt) ? Math.min(TILT_LIMITS[1], Math.max(TILT_LIMITS[0], marker.tilt)) : null,
+  }
+}
+
+// Controle deslizante: mexe no rascunho enquanto arrasta (o 3D acompanha) e grava na câmera ao soltar.
+function Slider({ id, label, value, display, limits, step, onInput, onCommit, disabled, children }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id}>{label}</label>
+        <span className="flex items-center gap-2 font-medium tabular-nums">{children}{display}</span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={limits[0]}
+        max={limits[1]}
+        step={step}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onInput(Number(e.target.value))}
+        onPointerUp={(e) => onCommit(Number(e.target.value))}
+        onKeyUp={(e) => onCommit(Number(e.target.value))}
+        className="w-full accent-[var(--fg-primary)] disabled:opacity-50"
+      />
+    </div>
+  )
+}
+
+function Spec({ label, value }) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-b border-border py-2 last:border-b-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+function ShotCard({ kind, title, shot }) {
+  return (
+    <section className="flex items-center gap-4 rounded-lg border border-border p-4">
+      <PixelPreview kind={kind} px={shot.px} label={`${title} visto pela câmera: ${shot.px} px de largura`} />
+      <div className="flex flex-col gap-1">
+        <span className="font-medium">{title}</span>
+        <span className="tabular-nums">{shot.px} px · {Math.round(shot.ppm)} px/m</span>
+        <span className="text-muted-foreground">{shot.band.label}</span>
+      </div>
+    </section>
+  )
+}
+
+// Botão "Simular visão" + Ambiente 3D da câmera: palco 3D com o quadro do que a câmera grava, rosto e
+// placa amostrados e o painel com o modelo (troca o produto no orçamento) e a instalação.
+// Sem onSwapProduct (orçamento fechado) o modelo e a instalação ficam só leitura.
+export function CameraSimulationDialog({ marker, defaultResolution, itemTitle, onChange, onSwapProduct }) {
+  const readOnly = !onSwapProduct
   const sim = simulationOf(marker, defaultResolution)
-  const client = { resolution: sim.resolution, sensor: sim.sensor, focal: focalForAngle(sim.angle, sensorWidth(sim.sensor)) }
-  const scenario = { height: sim.height, targetDistance: sim.targetDistance }
+  const saved = installationOf(marker, defaultResolution)
+  const [draft, setDraft] = useState(saved) // o que os controles mostram enquanto arrastam
+  const [targetBearing, setTargetBearing] = useState(saved.heading) // bonecos ficam onde a câmera mirava ao abrir
   const [cameras, setCameras] = useState(null) // null = carregando
   const [loadError, setLoadError] = useState('')
-  const [alternative, setAlternative] = useState(null) // { id, resolution, focal, sensor, missing }
-  const setAlt = (patch) => setAlternative((current) => ({ ...current, ...patch }))
+
+  const tilt = draft.tilt ?? autoTilt(draft.height, draft.targetDistance)
+  const result = simulate({ resolution: sim.resolution, angle: sim.angle, height: draft.height, targetDistance: draft.targetDistance })
+  const focal = focalForAngle(sim.angle, Object.fromEntries(SENSORS)[sim.sensor])
+  const lens = lensFromTitle(itemTitle)
+  const current = cameras?.find((p) => productTitle(p) === itemTitle)
 
   const open = () => {
-    setAlternative(null)
+    setDraft(saved)
+    setTargetBearing(saved.heading)
     setLoadError('')
     loadCameras().then(setCameras).catch((err) => { setCameras([]); setLoadError(err.message || 'Erro ao buscar as câmeras cadastradas.') })
   }
-  const pick = (id) => {
-    const product = cameras.find((p) => p.id === id)
-    const lens = lensFromTitle(productTitle(product))
-    setAlternative({
-      id,
-      sensor: DEFAULT_SENSOR,
-      resolution: lens.resolution ?? client.resolution,
-      focal: lens.angle == null ? client.focal : focalForAngle(lens.angle, sensorWidth(DEFAULT_SENSOR)),
-      missing: { resolution: lens.resolution == null, focal: lens.angle == null },
-    })
-  }
+  const input = (key) => (value) => setDraft((d) => ({ ...d, [key]: value }))
+  const commit = (key) => (value) => onChange({ [key]: value })
 
   return (
     <Dialog onOpenChange={(isOpen) => { if (isOpen) open() }}>
@@ -118,59 +113,68 @@ export function CameraSimulationDialog({ marker, defaultResolution, onChange }) 
         <Button size="sm" variant="outline" className="w-full">Simular visão</Button>
       </DialogTrigger>
       {/* Aberta de dentro do popup do Leaflet: panes/controles do mapa vão até z 1000 (barras do MapView em 1100). */}
-      <DialogContent overlayClassName="z-[1200]" className="z-[1200] max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent overlayClassName="z-[1200]" className="z-[1200] max-h-[94vh] overflow-y-auto sm:max-w-[min(1400px,96vw)]">
         <DialogHeader>
-          <DialogTitle>Simular visão da câmera</DialogTitle>
+          <DialogTitle>Ambiente 3D</DialogTitle>
           <DialogDescription>
-            Rosto e placa como a câmera os amostra no ponto crítico. Considera só a densidade de pixels (IEC 62676-4:2025): não simula compressão, foco, movimento ou iluminação.
+            Teste o posicionamento da câmera com a pessoa e o carro no ponto crítico. Rosto e placa saem da densidade de
+            pixels (IEC 62676-4:2025): não simula compressão, foco, movimento ou iluminação.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <Field id="sim-height" label="Altura da câmera" unit="m">
-            <NumberInput id="sim-height" value={sim.height} step={0.1} limits={SIM_LIMITS.height} onCommit={(height) => onChange({ height })} />
-          </Field>
-          <Field id="sim-distance" label="Distância até o ponto crítico" unit="m">
-            <NumberInput id="sim-distance" value={sim.targetDistance} step={0.5} limits={SIM_LIMITS.targetDistance} onCommit={(targetDistance) => onChange({ targetDistance })} />
-          </Field>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <SimColumn title="Câmera do cliente" lens={client} scenario={scenario} />
-          <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
-            <Select value={alternative?.id ?? ''} onValueChange={pick} disabled={!cameras?.length}>
-              <SelectTrigger className="w-full" aria-label="Câmera para comparar">
-                <SelectValue placeholder={cameras === null ? 'Carregando câmeras...' : cameras.length ? 'Escolha uma câmera cadastrada' : 'Nenhuma câmera cadastrada'} />
-              </SelectTrigger>
-              <SelectContent className="z-[1300]">
-                {(cameras || []).map((p) => <SelectItem key={p.id} value={p.id}>{p.brand} {p.model}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {loadError ? <p className="text-destructive">{loadError}</p> : null}
-            {alternative ? (
-              <SimColumn title="Alternativa" lens={alternative} scenario={scenario}>
-                {alternative.missing.resolution || alternative.missing.focal ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="text-muted-foreground">O nome da câmera não traz {alternative.missing.resolution && alternative.missing.focal ? 'a resolução nem a lente' : alternative.missing.resolution ? 'a resolução' : 'a lente'}: informe abaixo.</p>
-                    {alternative.missing.resolution ? (
-                      <Select value={String(alternative.resolution)} onValueChange={(v) => setAlt({ resolution: Number(v) })}>
-                        <SelectTrigger size="sm" className="w-full" aria-label="Resolução da alternativa"><SelectValue /></SelectTrigger>
-                        <SelectContent className="z-[1300]">
-                          {RESOLUTIONS.some(([width]) => width === alternative.resolution) ? null : (
-                            <SelectItem value={String(alternative.resolution)}>{resolutionLabel(alternative.resolution)}</SelectItem>
-                          )}
-                          {RESOLUTIONS.map(([width, text]) => <SelectItem key={width} value={String(width)}>{text}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    ) : null}
-                    {alternative.missing.focal ? (
-                      <Field id="sim-alt-focal" label="Distância focal" unit="mm">
-                        <NumberInput id="sim-alt-focal" value={Number(alternative.focal.toFixed(1))} step={0.1} limits={FOCAL_LIMITS} onCommit={(focal) => setAlt({ focal })} />
-                      </Field>
-                    ) : null}
-                  </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <CameraView3D
+              resolution={sim.resolution}
+              angle={sim.angle}
+              height={draft.height}
+              targetDistance={draft.targetDistance}
+              tilt={tilt}
+              heading={draft.heading}
+              targetBearing={targetBearing}
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ShotCard kind="face" title="Rosto" shot={result.face} />
+              <ShotCard kind="plate" title="Placa" shot={result.plate} />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <section className="flex flex-col gap-3 rounded-xl border border-border p-4">
+              <h3 className="font-medium">Câmera e imagem</h3>
+              <Select value={current?.id ?? ''} onValueChange={(id) => onSwapProduct(productTitle(cameras.find((p) => p.id === id)))} disabled={readOnly || !cameras?.length}>
+                <SelectTrigger className="w-full" aria-label="Modelo da câmera">
+                  <SelectValue placeholder={cameras === null ? 'Carregando câmeras...' : itemTitle} />
+                </SelectTrigger>
+                <SelectContent className="z-[1300]">
+                  {(cameras || []).map((p) => <SelectItem key={p.id} value={p.id}>{p.brand} {p.model}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {loadError ? <p className="text-destructive">{loadError}</p> : null}
+              {!readOnly ? <p className="text-muted-foreground">Trocar o modelo troca esta câmera no orçamento.</p> : null}
+              <div className="flex flex-col">
+                <Spec label="Resolução" value={`${resolutionLabel(sim.resolution)}${lens.resolution == null ? ' (padrão)' : ''}`} />
+                <Spec label="Lente" value={`${fmt(focal)} mm${lens.angle == null ? ' (padrão)' : ''}`} />
+                <Spec label="HFOV / VFOV" value={`${fmt(sim.angle)}° / ${fmt(verticalAngle(sim.angle))}°`} />
+                <Spec label="Pessoa (rosto)" value={`${Math.round(result.face.ppm)} px/m`} />
+                <Spec label="Veículo (placa)" value={`${Math.round(result.plate.ppm)} px/m`} />
+              </div>
+              {lens.resolution == null || lens.angle == null ? (
+                <p className="text-muted-foreground">(padrão) = o nome da câmera não traz o valor; ajuste no popup da câmera.</p>
+              ) : null}
+            </section>
+
+            <section className="flex flex-col gap-4 rounded-xl border border-border p-4">
+              <h3 className="font-medium">Instalação</h3>
+              <Slider id="sim-height" label="Altura" value={draft.height} display={`${fmt(draft.height)} m`} limits={SIM_LIMITS.height} step={0.1} onInput={input('height')} onCommit={commit('height')} disabled={readOnly} />
+              <Slider id="sim-distance" label="Distância até o ponto crítico" value={draft.targetDistance} display={`${fmt(draft.targetDistance)} m`} limits={[SIM_LIMITS.targetDistance[0], 60]} step={0.5} onInput={input('targetDistance')} onCommit={commit('targetDistance')} disabled={readOnly} />
+              <Slider id="sim-tilt" label="Tilt (inclinação)" value={tilt} display={`${fmt(tilt, 0)}°${draft.tilt == null ? ' auto' : ''}`} limits={TILT_LIMITS} step={1} onInput={input('tilt')} onCommit={commit('tilt')} disabled={readOnly}>
+                {draft.tilt != null && !readOnly ? (
+                  <Button size="xs" variant="ghost" onClick={() => { setDraft((d) => ({ ...d, tilt: null })); onChange({ tilt: undefined }) }}>Automático</Button>
                 ) : null}
-              </SimColumn>
-            ) : null}
-          </section>
+              </Slider>
+              <Slider id="sim-heading" label="Direção (a mesma do mapa)" value={draft.heading} display={`${fmt(draft.heading, 0)}°`} limits={[0, 359]} step={1} onInput={input('heading')} onCommit={commit('heading')} disabled={readOnly} />
+            </section>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

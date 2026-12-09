@@ -1,0 +1,34 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const load = () => import('../web/src/lib/budgetItems.js');
+const item = (id, title, quantity, extra = {}) => ({ id, title, quantity, icon: 'cam', containerId: null, averagePrice: 10, bestOffer: {}, ...extra });
+
+test('swapProduct: item com 1 unidade troca o título e zera preço', async () => {
+  const { swapProduct } = await load();
+  const r = swapProduct([item(1, 'Cam A', 1)], 1, 'Cam B', 9);
+  assert.equal(r.targetId, 1);
+  assert.equal(r.created, null);
+  assert.deepEqual(r.items, [{ ...item(1, 'Cam B', 1), averagePrice: null, bestOffer: null }]);
+});
+
+test('swapProduct: item com várias unidades separa só esta câmera num item novo', async () => {
+  const { swapProduct } = await load();
+  const r = swapProduct([item(1, 'Cam A', 4, { containerId: 7 })], 1, 'Cam B', 9);
+  assert.equal(r.targetId, 9);
+  assert.equal(r.items[0].quantity, 3);
+  assert.deepEqual(r.created, { id: 9, title: 'Cam B', quantity: 1, icon: 'cam', containerId: 7, containerOpen: true, averagePrice: null, bestOffer: null });
+  assert.deepEqual(r.items[1], r.created);
+});
+
+test('swapProduct: soma num item que já tem o produto no mesmo lugar; mesmo produto não muda nada', async () => {
+  const { swapProduct } = await load();
+  const items = [item(1, 'Cam A', 2), item(2, 'Cam B', 1)];
+  const r = swapProduct(items, 1, 'Cam B', 9);
+  assert.equal(r.targetId, 2);
+  assert.equal(r.created, null);
+  assert.deepEqual(r.items.map((i) => [i.id, i.quantity]), [[1, 1], [2, 2]]);
+  const same = swapProduct(items, 1, 'Cam A', 9);
+  assert.equal(same.items, items);
+  assert.equal(same.targetId, 1);
+});

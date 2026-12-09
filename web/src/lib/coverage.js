@@ -194,8 +194,33 @@ export function simulate({ resolution, angle, height, targetDistance }) {
     return { distance, ppm, px: Math.max(1, Math.round(ppm * width)), band: bandFor(ppm) }
   }
   return {
-    tilt: (Math.atan2(height - TARGETS.face.elevation, targetDistance) * 180) / Math.PI,
+    tilt: autoTilt(height, targetDistance),
     face: shot(TARGETS.face),
     plate: shot(TARGETS.plate),
   }
 }
+
+// Tilt automático: mira o rosto no ponto crítico (o mesmo de simulate().tilt).
+export const autoTilt = (height, targetDistance) => (Math.atan2(height - TARGETS.face.elevation, targetDistance) * 180) / Math.PI
+
+// Faixas IEC pintadas no chão do Ambiente 3D: distância horizontal (m) do pé do poste onde cada faixa
+// começa e termina. A densidade usa a distância real (inclinada) até o ponto do chão; o trecho fica entre
+// a borda de baixo da imagem e a de cima (ou até onde a densidade acaba, se a imagem passa do horizonte).
+export function groundBands({ resolution, angle, height, tilt }) {
+  const half = verticalAngle(angle) / 2
+  const groundAt = (deg) => (deg >= 90 ? 0 : height / Math.tan(toRad(deg)))
+  const nearEdge = groundAt(tilt + half)
+  const farEdge = tilt - half > 0 ? groundAt(tilt - half) : Infinity
+  const horizontal = (slant) => (slant > height ? Math.sqrt(slant * slant - height * height) : 0)
+  let from = 0
+  const bands = []
+  for (const band of DENSITY_BANDS) {
+    const to = horizontal(resolution / (band.ppm * sceneFactor(angle)))
+    const start = Math.max(from, nearEdge)
+    const end = Math.min(to, farEdge)
+    if (end > start) bands.push({ ...band, from: start, to: end })
+    from = to
+  }
+  return bands
+}
+export const TILT_LIMITS = [-10, 90] // ° — negativo olha acima do horizonte, 90 = pra baixo

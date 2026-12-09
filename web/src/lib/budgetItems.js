@@ -1,0 +1,26 @@
+// Trocar o produto de UMA unidade de um item do orçamento (o consultor troca o modelo da câmera no
+// Ambiente 3D). Puro: devolve os itens novos e o id do item ao qual essa unidade passa a pertencer.
+// - 1 unidade: o próprio item troca de título (preço/oferta eram do produto anterior: zera).
+// - Várias: o item perde 1 e a unidade vai pra um item com esse produto no mesmo container, ou um novo (`newId`).
+export function swapProduct(items, itemId, title, newId) {
+  const item = items.find((it) => it.id === itemId)
+  if (!item || item.title === title) return { items, targetId: itemId, created: null }
+  if (item.quantity <= 1) {
+    return {
+      items: items.map((it) => (it.id === itemId ? { ...it, title, averagePrice: null, bestOffer: null } : it)),
+      targetId: itemId,
+      created: null,
+    }
+  }
+  const decremented = items.map((it) => (it.id === itemId ? { ...it, quantity: it.quantity - 1 } : it))
+  const existing = items.find((it) => it.id !== itemId && it.title === title && it.containerId === item.containerId)
+  if (existing) {
+    return {
+      items: decremented.map((it) => (it.id === existing.id ? { ...it, quantity: it.quantity + 1 } : it)),
+      targetId: existing.id,
+      created: null,
+    }
+  }
+  const created = { id: newId, title, quantity: 1, icon: item.icon, containerId: item.containerId, containerOpen: true, averagePrice: null, bestOffer: null }
+  return { items: [...decremented, created], targetId: newId, created }
+}

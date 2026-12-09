@@ -55,7 +55,7 @@ function ClickToPlace({ armedItemId, onPlace, onScalePoint }) {
   return null
 }
 
-export function FloorPlanCanvas({ budgetId, floorPlan, items, coverageByItemId, onSetItemIcon, floorPlanLayout, onChange }) {
+export function FloorPlanCanvas({ budgetId, floorPlan, items, coverageByItemId, onSetItemIcon, onSwapItemProduct, floorPlanLayout, onChange }) {
   const bounds = useMemo(() => [[0, 0], [floorPlan.height, floorPlan.width]], [floorPlan.height, floorPlan.width])
 
   const [markers, setMarkers] = useState(() => floorPlanLayout.markers || [])
@@ -324,7 +324,7 @@ export function FloorPlanCanvas({ budgetId, floorPlan, items, coverageByItemId, 
             >
               {(children.length || (coverageShape && frame)) && armedItemId !== 'link' ? (
                 <Popup>
-                  {coverageShape && frame ? <CoverageFields marker={marker} coverage={coverageShape} onChange={(patch) => updateMarker(marker.id, patch)} /> : null}
+                  {coverageShape && frame ? <CoverageFields marker={marker} coverage={coverageShape} itemTitle={item.title} onChange={(patch) => updateMarker(marker.id, patch)} onSwapProduct={onSwapItemProduct ? (title) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, title), resolution: undefined, angle: undefined, sensor: undefined }) : null} /> : null}
                   {children.length ? <p className="mb-1 font-medium">{item.title} — equipamentos dentro</p> : null}
                   <ul className="flex flex-col gap-1">
                     {children.map((child) => (

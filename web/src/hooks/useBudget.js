@@ -5,6 +5,7 @@ import { angleFromTitle, resolutionFromTitle } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
+import { swapProduct } from '@/lib/budgetItems'
 
 // Nó tem 220px de largura — 300px de passo deixa ~80px de vão entre eles.
 const NODE_SPACING_X = 300
@@ -363,6 +364,23 @@ export function useBudget(budgetId) {
     )))
   }, [])
 
+  // Troca o produto de UMA unidade (Ambiente 3D da câmera) e devolve o id do item ao qual ela passa a
+  // pertencer — quem chama aponta o marcador pra ele. Item novo nasce ao lado do original.
+  const swapItemProduct = useCallback((itemId, title) => {
+    const result = swapProduct(items, itemId, title, nextItemIdRef.current + 1)
+    if (result.created) {
+      nextItemIdRef.current = result.created.id
+      if (result.created.containerId == null) {
+        setPositions((prev) => {
+          const from = prev[itemFlowKey({ id: itemId })]
+          return { ...prev, [itemFlowKey(result.created)]: from ? { x: from.x + NODE_SPACING_X, y: from.y } : { x: 60, y: 60 } }
+        })
+      }
+    }
+    if (result.items !== items) setItems(result.items)
+    return result.targetId
+  }, [items])
+
   const updatePosition = useCallback((flowKey, pos) => {
     setPositions((prev) => ({ ...prev, [flowKey]: pos }))
   }, [])
@@ -698,6 +716,7 @@ export function useBudget(budgetId) {
     setItemIcon,
     updateQuantity,
     setItemProduct,
+    swapItemProduct,
     updatePosition,
     updatePositions,
     addConnection,

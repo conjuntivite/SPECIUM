@@ -143,7 +143,7 @@ function ClickToPlace({ armedItemId, onPlace }) {
 }
 
 // `satellite`/`arcgisKey` vêm do MapView, que agora tem o seletor único Mapa / Satélite / Planta baixa.
-export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, onSetItemIcon, mapLayout, onChange, satellite, arcgisKey }) {
+export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, onSetItemIcon, onSwapItemProduct, mapLayout, onChange, satellite, arcgisKey }) {
   const [markers, setMarkers] = useState(() => mapLayout.markers || [])
   const [lines, setLines] = useState(() => mapLayout.lines || [])
   // Posição ajustável da flag do endereço — só existe estado próprio depois que o usuário arrasta
@@ -436,7 +436,7 @@ export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, onSetIt
             >
               {(children.length || coverageShape) && armedItemId !== 'link' ? (
                 <Popup>
-                  {coverageShape ? <CoverageFields marker={marker} coverage={coverageShape} onChange={(patch) => updateMarker(marker.id, patch)} /> : null}
+                  {coverageShape ? <CoverageFields marker={marker} coverage={coverageShape} itemTitle={item.title} onChange={(patch) => updateMarker(marker.id, patch)} onSwapProduct={onSwapItemProduct ? (title) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, title), resolution: undefined, angle: undefined, sensor: undefined }) : null} /> : null}
                   {children.length ? <p className="mb-1 font-medium">{item.title} — equipamentos dentro</p> : null}
                   <ul className="flex flex-col gap-1">
                     {children.map((child) => (

@@ -119,7 +119,7 @@ function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
 // Campos numéricos do popup do marker (dentro de <Popup> — o popup do Leaflet é sempre branco, então
 // os campos usam cores fixas em vez dos tokens de tema, que ficam ilegíveis no tema escuro) — o puxador no mapa faz o mesmo de forma
 // visual, aqui é pra acertar valor exato.
-export function CoverageFields({ marker: saved, coverage: { shape, resolution: defaultResolution, angle: titleAngle }, onChange }) {
+export function CoverageFields({ marker: saved, coverage: { shape, resolution: defaultResolution, angle: titleAngle }, itemTitle, onChange, onSwapProduct }) {
   const marker = withTitleAngle(saved, titleAngle)
   const lensFromTitle = shape === 'camera' && titleAngle != null
   const { heading, range, angle, resolution } = coverageOf(marker, defaultResolution)
@@ -165,7 +165,7 @@ export function CoverageFields({ marker: saved, coverage: { shape, resolution: d
             ))}
             <li>No alcance ({Math.round(range)} m): {Math.round(pixelDensity(resolution, angle, range))} px/m</li>
           </ul>
-          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} onChange={onChange} />
+          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} itemTitle={itemTitle} onChange={onChange} onSwapProduct={onSwapProduct} />
         </>
       ) : null}
     </div>

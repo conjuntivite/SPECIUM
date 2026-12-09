@@ -9,7 +9,7 @@ import { FloorPlanCanvas } from './FloorPlanCanvas'
 const DWG_CONVERTER_URL = 'https://www.freepdfconvert.com/pt/autocad-para-pdf'
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg']
 
-export function FloorPlanView({ budgetId, floorPlan, items, coverageByItemId, onSetItemIcon, floorPlanLayout, onChangeFloorPlanLayout, onUpload, readOnly }) {
+export function FloorPlanView({ budgetId, floorPlan, items, coverageByItemId, onSetItemIcon, onSwapItemProduct, floorPlanLayout, onChangeFloorPlanLayout, onUpload, readOnly }) {
   const fileInputRef = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
@@ -43,6 +43,7 @@ export function FloorPlanView({ budgetId, floorPlan, items, coverageByItemId, on
           items={items}
           coverageByItemId={coverageByItemId}
           onSetItemIcon={onSetItemIcon}
+          onSwapItemProduct={onSwapItemProduct}
           floorPlanLayout={floorPlanLayout}
           onChange={onChangeFloorPlanLayout}
         />

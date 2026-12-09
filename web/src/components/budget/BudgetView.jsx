@@ -80,6 +80,7 @@ export function BudgetView({ budgetId, initialStep, onBackToList, onSwitchToSear
         items={budget.items}
         coverageByItemId={budget.coverageByItemId}
         onSetItemIcon={budget.setItemIcon}
+        onSwapItemProduct={readOnly ? null : budget.swapItemProduct}
         address={budget.address}
         number={budget.number}
         addressParts={budget.addressParts}
