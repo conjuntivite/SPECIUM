@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { getCategories, getProducts } from '@/lib/api'
+import { productTitle } from '@/lib/budgetItems'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CameraView3D } from '@/components/map/CameraView3D'
 import { PixelPreview } from '@/components/map/PixelPreview'
 import {
-  RESOLUTIONS, SENSORS, SIM_LIMITS, TILT_LIMITS, autoTilt, coverageOf, focalForAngle, lensFromTitle, simulate, simulationOf, verticalAngle,
+  RESOLUTIONS, SENSORS, SIM_LIMITS, TILT_LIMITS, autoTilt, coverageOf, focalForAngle, simulate, simulationOf, verticalAngle,
 } from '@/lib/coverage'
 
 const resolutionLabel = (resolution) => RESOLUTIONS.find(([width]) => width === resolution)?.[1] ?? `${resolution} px`
 const fmt = (value, digits = 1) => value.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
 // Mesmo título que o item ganha no orçamento (BudgetCanvas.composeProductTitle) — é dele que sai a lente.
-const productTitle = (product) => `${product.category} ${product.brand} ${product.model}`.trim()
 
 // Câmeras cadastradas = produtos das categorias com cobertura "camera" (aba Categorias).
 async function loadCameras() {
@@ -83,7 +83,7 @@ function ShotCard({ kind, title, shot }) {
 // Botão "Simular visão" + Ambiente 3D da câmera: palco 3D com o quadro do que a câmera grava, rosto e
 // placa amostrados e o painel com o modelo (troca o produto no orçamento) e a instalação.
 // Sem onSwapProduct (orçamento fechado) o modelo e a instalação ficam só leitura.
-export function CameraSimulationDialog({ marker, defaultResolution, itemTitle, onChange, onSwapProduct }) {
+export function CameraSimulationDialog({ marker, defaultResolution, lens = {}, itemTitle, onChange, onSwapProduct }) {
   const readOnly = !onSwapProduct
   const sim = simulationOf(marker, defaultResolution)
   const saved = installationOf(marker, defaultResolution)
@@ -94,8 +94,7 @@ export function CameraSimulationDialog({ marker, defaultResolution, itemTitle, o
 
   const tilt = draft.tilt ?? autoTilt(draft.height, draft.targetDistance)
   const result = simulate({ resolution: sim.resolution, angle: sim.angle, height: draft.height, targetDistance: draft.targetDistance })
-  const focal = focalForAngle(sim.angle, Object.fromEntries(SENSORS)[sim.sensor])
-  const lens = lensFromTitle(itemTitle)
+  const focal = lens.focal ?? focalForAngle(sim.angle, Object.fromEntries(SENSORS)[sim.sensor])
   const current = cameras?.find((p) => productTitle(p) === itemTitle)
 
   const open = () => {
@@ -159,7 +158,7 @@ export function CameraSimulationDialog({ marker, defaultResolution, itemTitle, o
                 <Spec label="Veículo (placa)" value={`${Math.round(result.plate.ppm)} px/m`} />
               </div>
               {lens.resolution == null || lens.angle == null ? (
-                <p className="text-muted-foreground">(padrão) = o nome da câmera não traz o valor; ajuste no popup da câmera.</p>
+                <p className="text-muted-foreground">(padrão) = nem a ficha nem o nome da câmera trazem o valor; ajuste no popup da câmera.</p>
               ) : null}
             </section>
 

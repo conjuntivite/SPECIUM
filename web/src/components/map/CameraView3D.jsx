@@ -120,7 +120,8 @@ function createStage(loaded) {
     cone.add(viewCone(THREE, pov, coneColor))
     clear(bands)
     const half = toRad(Math.min(angle, 170)) / 2
-    for (const band of groundBands({ resolution, angle, height, tilt })) {
+    // Só as faixas úteis (≥ Discernir): Contorno e Visão geral vão até dezenas de metros e pintavam o chão quase todo de vermelho.
+    for (const band of groundBands({ resolution, angle, height, tilt }).filter((b) => b.ppm >= 80)) {
       // RingGeometry fica no plano XY; deitado (rotation.x = -90°) o ângulo θ aponta pro rumo 90° − θ.
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(band.from, band.to, 48, 1, Math.PI / 2 - toRad(heading) - half, 2 * half),

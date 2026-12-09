@@ -22,7 +22,7 @@ export const resolutionFromTitle = (title) => resolutionInTitle(title) ?? COVERA
 // Só o que o título diz (null sem sinal) — pra saber se o consultor precisa informar a resolução.
 function resolutionInTitle(title) {
   const t = String(title || '').toLowerCase()
-  const mp = t.match(/\b(\d{1,2})\s*mp\b/)
+  const mp = t.match(/\b(\d{1,2})\s*(?:mp|mega(?:pixels?)?)\b/) // "4MP", "4 MP", "4 MEGA"
   if (mp && WIDTH_BY_MP[mp[1]]) return WIDTH_BY_MP[mp[1]]
   if (/\b4k\b/.test(t)) return 3840
   if (/full\s?hd|1080p?\b/.test(t)) return 1920
@@ -60,7 +60,8 @@ export const focalForAngle = (angle, sensorWidth) => sensorWidth / (2 * Math.tan
 // Ângulo padrão da câmera pela lente do título ("LENTE FIXA 2,8MM" → 90°; varifocal "2,8-12mm" usa a
 // ponta grande-angular). Título não traz o sensor: assume 1/2.8" (o mais comum). Sem lente → null.
 export function angleFromTitle(title) {
-  const lens = String(title || '').match(/(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:-\s*\d{1,2}(?:[.,]\d{1,2})?\s*)?mm\b/i)
+  // Número colado em letra/dígito é código do modelo ("DS2CD1323GOEI28MM"), não lente.
+  const lens = String(title || '').match(/(?<![\w.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:-\s*\d{1,2}(?:[.,]\d{1,2})?\s*)?mm\b/i)
   const focal = lens && Number(lens[1].replace(',', '.'))
   if (!focal || focal < FOCAL_LIMITS[0] || focal > FOCAL_LIMITS[1]) return null
   return lensAngle(focal, Object.fromEntries(SENSORS)[DEFAULT_SENSOR])
@@ -68,6 +69,13 @@ export function angleFromTitle(title) {
 
 // Lente de uma câmera cadastrada pelo nome; null no que o nome não traz (aí o consultor informa).
 export const lensFromTitle = (title) => ({ resolution: resolutionInTitle(title), angle: angleFromTitle(title) })
+
+// Lente de um item: a ficha do produto cadastrado (`camera`, vinda do datasheet) vence o nome.
+// null no que nenhum dos dois traz — aí o consultor informa no popup.
+export function lensOf(title, camera) {
+  if (camera) return { resolution: camera.resolution ?? null, angle: camera.angle ?? null, focal: camera.focal ?? null }
+  return { ...lensFromTitle(title), focal: null }
+}
 
 // Mapa: lat/lng reais. Aproximação plana ao redor do ponto — sobra pra alcance de dezenas de metros.
 export const geoFrame = {

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getCategories, getPrices, getSuggestions, getBudget, updateBudget, uploadFloorPlan as uploadFloorPlanFile } from '@/lib/api'
+import { getCategories, getProducts, getPrices, getSuggestions, getBudget, updateBudget, uploadFloorPlan as uploadFloorPlanFile } from '@/lib/api'
 import { parseBRL } from '@/lib/money'
-import { angleFromTitle, resolutionFromTitle } from '@/lib/coverage'
+import { COVERAGE_DEFAULTS, lensOf } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
-import { itemCategory, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
+import { itemCategory, productTitle, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
 
 // Nó tem 220px de largura — 300px de passo deixa ~80px de vão entre eles.
 const NODE_SPACING_X = 300
@@ -114,6 +114,12 @@ export function useBudget(budgetId) {
   const [categories, setCategories] = useState([])
   useEffect(() => {
     getCategories().then((data) => setCategories(data.categories || [])).catch(() => {})
+  }, [])
+
+  // Ficha (datasheet) das câmeras cadastradas, por título do item — vence a lente lida do nome.
+  const [cameraSpecs, setCameraSpecs] = useState(() => new Map())
+  useEffect(() => {
+    getProducts().then(({ products = [] }) => setCameraSpecs(new Map(products.filter((p) => p.camera).map((p) => [productTitle(p), p.camera])))).catch(() => {})
   }, [])
 
   // Carrega o orçamento do backend uma vez por budgetId — troca a fonte de verdade de
@@ -554,10 +560,12 @@ export function useBudget(budgetId) {
     const map = new Map()
     items.forEach((item, index) => {
       const shape = shapeByCategory.get(itemCategory(item.title, suggestionsData.items?.[index]?.category, categoryValues))
-      if (shape) map.set(item.id, { shape, resolution: resolutionFromTitle(item.title), angle: angleFromTitle(item.title) })
+      if (!shape) return
+      const lens = lensOf(item.title, cameraSpecs.get(item.title))
+      map.set(item.id, { shape, lens, resolution: lens.resolution ?? COVERAGE_DEFAULTS.resolution, angle: lens.angle })
     })
     return map
-  }, [items, suggestionsData, categories])
+  }, [items, suggestionsData, categories, cameraSpecs])
 
   // Cabeçalho do card só fica verde depois que o item ganha uma ligação manual (linha desenhada pelo
   // usuário) com outro card — antes disso fica neutro, pra não passar a falsa impressão de que já

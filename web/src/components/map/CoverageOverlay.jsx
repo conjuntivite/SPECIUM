@@ -37,14 +37,14 @@ export function CoverageLegend() {
   )
 }
 
-// Lente achada no título do produto (angleFromTitle) manda no ângulo, mesmo que a câmera tenha outro salvo;
-// sem lente no título vale o salvo/padrão e o consultor edita.
-const withTitleAngle = (marker, angle) => (angle == null ? marker : { ...marker, angle })
+// Lente conhecida (ficha do produto ou nome, ver lensOf) manda no ângulo e na resolução, mesmo que a câmera tenha outro salvo;
+// sem lente conhecida vale o salvo/padrão e o consultor edita.
+const withLens = (marker, lens) => ({ ...marker, ...(lens?.angle != null ? { angle: lens.angle } : {}), ...(lens?.resolution != null ? { resolution: lens.resolution } : {}) })
 
 // `interactive: false` no polígono: ele fica só como desenho — clique nele tem que continuar
 // chegando no mapa (colocar equipamento) e nos ícones por baixo.
-export function CoverageOverlay({ marker: saved, coverage: { shape, resolution, angle }, frame, draggable, onChange }) {
-  const marker = withTitleAngle(saved, angle)
+export function CoverageOverlay({ marker: saved, coverage: { shape, resolution, lens }, frame, draggable, onChange }) {
+  const marker = withLens(saved, lens)
   const [preview, setPreview] = useState(null) // alcance/direção enquanto o puxador é arrastado
   const live = preview ? { ...marker, ...preview } : marker
   const handle = coverageHandle(marker, shape, frame)
@@ -119,14 +119,16 @@ function NumberField({ label, unit, value, limits, onCommit, precision = 0 }) {
 // Campos numéricos do popup do marker (dentro de <Popup> — o popup do Leaflet é sempre branco, então
 // os campos usam cores fixas em vez dos tokens de tema, que ficam ilegíveis no tema escuro) — o puxador no mapa faz o mesmo de forma
 // visual, aqui é pra acertar valor exato.
-export function CoverageFields({ marker: saved, coverage: { shape, resolution: defaultResolution, angle: titleAngle }, itemTitle, onChange, onSwapProduct }) {
-  const marker = withTitleAngle(saved, titleAngle)
-  const lensFromTitle = shape === 'camera' && titleAngle != null
+export function CoverageFields({ marker: saved, coverage, itemTitle, onChange, onSwapProduct }) {
+  const { shape, resolution: defaultResolution, lens } = coverage
+  const marker = withLens(saved, lens)
+  const lensFromTitle = shape === 'camera' && lens?.angle != null
+  const resolutionKnown = shape === 'camera' && lens?.resolution != null
   const { heading, range, angle, resolution } = coverageOf(marker, defaultResolution)
   // A focal é derivada do ângulo. Sensor não aparece (confundia o consultor): 1/2.8", ou o que uma câmera antiga já tinha salvo.
   const sensor = SENSORS.some(([name]) => name === marker.sensor) ? marker.sensor : DEFAULT_SENSOR
   const sensorWidth = Object.fromEntries(SENSORS)[sensor]
-  const focal = focalForAngle(angle, sensorWidth)
+  const focal = lens?.focal ?? focalForAngle(angle, sensorWidth)
   return (
     <div className="mb-2 flex flex-col gap-1.5">
       <p className="font-medium">Área de cobertura</p>
@@ -149,7 +151,9 @@ export function CoverageFields({ marker: saved, coverage: { shape, resolution: d
             <select
               value={RESOLUTIONS.some(([width]) => width === resolution) ? resolution : ''}
               onChange={(e) => onChange({ resolution: Number(e.target.value) })}
-              className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-black"
+              disabled={resolutionKnown}
+              title={resolutionKnown ? 'Vem da ficha ou do nome da câmera' : undefined}
+              className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-black disabled:bg-gray-100"
             >
               {RESOLUTIONS.some(([width]) => width === resolution) ? null : <option value="">{resolution}px</option>}
               {RESOLUTIONS.map(([width, text]) => <option key={width} value={width}>{text}</option>)}
@@ -165,7 +169,7 @@ export function CoverageFields({ marker: saved, coverage: { shape, resolution: d
             ))}
             <li>No alcance ({Math.round(range)} m): {Math.round(pixelDensity(resolution, angle, range))} px/m</li>
           </ul>
-          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} itemTitle={itemTitle} onChange={onChange} onSwapProduct={onSwapProduct} />
+          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} lens={lens} itemTitle={itemTitle} onChange={onChange} onSwapProduct={onSwapProduct} />
         </>
       ) : null}
     </div>

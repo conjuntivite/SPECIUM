@@ -46,3 +46,6 @@ export function rebalanceLayout(layout, fromId, toId, fromQuantity) {
   const { resolution, angle, sensor, ...rest } = moved
   return { ...layout, markers: markers.map((m) => (m === moved ? { ...rest, itemId: toId } : m)) }
 }
+
+// Título do item no orçamento a partir do produto cadastrado (o mesmo de BudgetCanvas).
+export const productTitle = (product) => `${product.category} ${product.brand} ${product.model}`.trim()

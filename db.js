@@ -27,8 +27,9 @@ async function getProductsCollection() {
   return db.collection('products');
 }
 
+// `camera` (só câmeras importadas do datasheet, ver lib/cameraCatalog.js): { resolution, angle, focal, sensor }.
 function toProduct(doc) {
-  return { id: doc._id.toString(), category: doc.category, brand: doc.brand, model: doc.model };
+  return { id: doc._id.toString(), category: doc.category, brand: doc.brand, model: doc.model, ...(doc.camera ? { camera: doc.camera } : {}) };
 }
 
 async function listProducts(category) {
@@ -49,6 +50,14 @@ async function updateProduct(id, { category, brand, model }) {
   const products = await getProductsCollection();
   const { matchedCount } = await products.updateOne({ _id: new ObjectId(id) }, { $set: { category, brand, model } });
   return matchedCount > 0;
+}
+
+// Plano de lib/cameraCatalog.js (planCameraImport): ficha nos produtos que já existem, produtos novos pros que faltam.
+async function applyCameraPlan({ update, create }) {
+  const products = await getProductsCollection();
+  for (const { id, camera } of update) await products.updateOne({ _id: new ObjectId(id) }, { $set: { camera } });
+  if (create.length) await products.insertMany(create.map((p) => ({ ...p, createdAt: new Date() })));
+  return { updated: update.length, created: create.length };
 }
 
 // Ignora duplicata exata (mesma categoria+marca+modelo, sem diferenciar maiúsculas) já cadastrada —
@@ -799,7 +808,7 @@ async function closeDb() {
 }
 
 module.exports = {
-  listProducts, createProduct, updateProduct, deleteProduct, importProducts,
+  listProducts, createProduct, updateProduct, deleteProduct, importProducts, applyCameraPlan,
   listCategories, createCategory, updateCategory, deleteCategory,
   listGroups, createGroup, deleteGroup,
   listResources, createResource, updateResource, deleteResource,

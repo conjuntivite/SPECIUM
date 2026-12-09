@@ -157,3 +157,22 @@ test('groundBands: faixas no chão em ordem, recortadas entre a borda de baixo e
   const steep = groundBands({ resolution: 1920, angle: 90, height: 3, tilt: 60 });
   near(steep.at(-1).to, 3 / Math.tan(((60 - verticalAngle(90) / 2) * Math.PI) / 180));
 });
+
+test('título: "4 MEGA"/"2 MEGA" contam como MP; lente grudada no código do modelo não conta', async () => {
+  const { lensFromTitle } = await load();
+  assert.equal(lensFromTitle('CAMERA IP 4 MEGA BULLET 2.8MM DS- 2CD2047G2-LU COLORVU').resolution, 2560);
+  assert.equal(lensFromTitle('CAMERA COLORVU IP DS-2CD1027G0-L 2.8 MM BULLET 2 MEGA').resolution, 1920);
+  assert.equal(lensFromTitle('CAMERA IP DOME DS2CD1323GOEI28MM HIKIVISION').angle, null);
+  near(lensFromTitle('CAMERA IP COLORVU DS-2CD1327G0-L(2.8MM)').angle, 90, 0.01);
+});
+
+test('lensOf: ficha do catálogo vence o título; sem ficha, o título', async () => {
+  const { lensOf } = await load();
+  const title = 'Câmera IP PoE Intelbras CAMERA BULLET VIP 3430B IA 4 MP LENTE FIXA 3,6MM';
+  assert.deepEqual(lensOf(title, { resolution: 2560, angle: 78, focal: 3.6, sensor: '1/2.9' }), { resolution: 2560, angle: 78, focal: 3.6 });
+  const fromTitle = lensOf(title, null);
+  assert.equal(fromTitle.resolution, 2560);
+  near(fromTitle.angle, 75.75, 0.01);
+  assert.equal(fromTitle.focal, null);
+  assert.deepEqual(lensOf('Câmera IP Intelbras VIP 91210 F', { resolution: 4619, angle: null, focal: 1.85 }), { resolution: 4619, angle: null, focal: 1.85 });
+});
