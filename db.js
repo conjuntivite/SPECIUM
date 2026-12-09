@@ -609,9 +609,16 @@ async function seedDevAdmin({ email, passwordHash }) {
   );
 }
 
+// Índice TTL: o Mongo apaga sozinho as sessões vencidas (antes só saíam se alguém tentasse usá-las).
+// Criado uma vez por processo — esta coleção é lida em toda requisição autenticada.
+let sessionsIndex;
 async function getSessionsCollection() {
   const db = await getDb();
-  return db.collection('sessions');
+  const sessions = db.collection('sessions');
+  sessionsIndex ??= sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    .catch((err) => { sessionsIndex = null; throw err; }); // falhou: tenta de novo na próxima
+  await sessionsIndex;
+  return sessions;
 }
 
 // _id é o próprio token (string aleatória gerada por lib/auth.js) — sessão não precisa de

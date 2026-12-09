@@ -1330,3 +1330,15 @@ test('corpo JSON acima de 1 MB responde 400 em vez de ficar sem resposta', async
   assert.equal(response.status, 400);
   assert.match((await response.json()).detail, /muito grande/);
 });
+
+test('sessões têm índice TTL: o Mongo apaga as vencidas sozinho', async (t) => {
+  const server = http.createServer(requestHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  await loggedInFetch(baseUrl, t); // cria uma sessão
+  const client = await MongoClient.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017');
+  t.after(() => client.close());
+  const indexes = await client.db(process.env.MONGODB_DB || 'comprador_inviolavel').collection('sessions').indexes();
+  assert.ok(indexes.some((i) => i.key.expiresAt === 1 && i.expireAfterSeconds === 0), JSON.stringify(indexes));
+});
