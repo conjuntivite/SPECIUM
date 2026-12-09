@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TARGETS, groundBands, verticalAngle } from '@/lib/coverage'
 
-const CONE_MAX = 60 // m — até onde o cone de visão vai quando não encosta no chão
 const INSET = 0.38 // largura do quadro "Visão da câmera" em fração do palco
 const MARGIN = 12 // px entre o quadro e a borda do palco
 const toRad = (deg) => (deg * Math.PI) / 180
@@ -43,19 +42,25 @@ function placed({ THREE, clone }, source, axis, size) {
   return wrapper
 }
 
-// Pirâmide translúcida do que a câmera enxerga: os 4 cantos da imagem até o chão (ou CONE_MAX).
-function viewCone(THREE, camera, color) {
-  camera.updateMatrixWorld()
-  const apex = camera.position.clone()
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
-    const dir = new THREE.Vector3(x, y, 1).unproject(camera).sub(apex).normalize()
-    const t = dir.y < 0 ? Math.min(-apex.y / dir.y, CONE_MAX) : CONE_MAX
-    return apex.clone().addScaledVector(dir, t)
-  })
-  const geometry = new THREE.BufferGeometry().setFromPoints(corners.flatMap((corner, i) => [apex, corner, corners[(i + 1) % 4]]))
+// Cone de visão até o chão: da câmera ao mesmo setor pintado com as faixas (da borda de baixo da imagem
+// até onde a densidade ainda é útil, ou até a borda de cima tocar o chão) — as linhas fecham o chão colorido.
+function viewCone(THREE, { height, heading, half, near, far }, color) { // heading e half em graus
+  const apex = new THREE.Vector3(0, height, 0)
+  const ground = (bearing, r) => ahead(THREE, bearing).multiplyScalar(r)
+  const STEPS = 16
+  const arc = (r, from, to) => Array.from({ length: STEPS + 1 }, (_, i) => ground(from + ((to - from) * i) / STEPS, r))
+  const left = heading - half
+  const right = heading + half
+  const outline = [...arc(near, left, right), ...arc(far, right, left)] // contorno fechado do setor no chão
+  const faces = outline.flatMap((point, i) => [apex, point, outline[(i + 1) % outline.length]])
   const group = new THREE.Group()
-  group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })))
-  group.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color })))
+  group.add(new THREE.Mesh(
+    new THREE.BufferGeometry().setFromPoints(faces),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }),
+  ))
+  const corners = [ground(left, near), ground(right, near), ground(right, far), ground(left, far)]
+  const lines = [...corners.flatMap((c) => [apex, c]), ...outline.flatMap((point, i) => [point, outline[(i + 1) % outline.length]])]
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color })))
   return group
 }
 
@@ -116,12 +121,13 @@ function createStage(loaded) {
     body.position.copy(pov.position)
     body.quaternion.copy(pov.quaternion)
 
-    clear(cone)
-    cone.add(viewCone(THREE, pov, coneColor))
     clear(bands)
     const half = toRad(Math.min(angle, 170)) / 2
     // Só as faixas úteis (≥ Discernir): Contorno e Visão geral vão até dezenas de metros e pintavam o chão quase todo de vermelho.
-    for (const band of groundBands({ resolution, angle, height, tilt }).filter((b) => b.ppm >= 80)) {
+    const useful = groundBands({ resolution, angle, height, tilt }).filter((b) => b.ppm >= 80)
+    clear(cone)
+    if (useful.length) cone.add(viewCone(THREE, { height, heading, half: Math.min(angle, 170) / 2, near: useful[0].from, far: useful.at(-1).to }, coneColor))
+    for (const band of useful) {
       // RingGeometry fica no plano XY; deitado (rotation.x = -90°) o ângulo θ aponta pro rumo 90° − θ.
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(band.from, band.to, 48, 1, Math.PI / 2 - toRad(heading) - half, 2 * half),
