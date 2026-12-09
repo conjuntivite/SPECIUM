@@ -1305,3 +1305,15 @@ test('cadastro aberto cria conta sem telas: login funciona, telas dão 403', asy
   assert.equal((await globalThis.fetch(`${baseUrl}/api/budgets`, { headers: { Cookie } })).status, 403);
   assert.equal((await globalThis.fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie } })).status, 200);
 });
+
+test('catálogo (products, categories, groups, resources) exige login', async (t) => {
+  const server = http.createServer(requestHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  for (const path of ['/api/products', '/api/categories', '/api/groups', '/api/resources']) {
+    assert.equal((await globalThis.fetch(`${baseUrl}${path}`)).status, 401, path);
+  }
+  const fetch = await loggedInFetch(baseUrl, t);
+  assert.equal((await fetch(`${baseUrl}/api/categories`)).status, 200);
+});

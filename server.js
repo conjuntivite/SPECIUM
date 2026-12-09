@@ -332,7 +332,9 @@ async function requestHandler(request, response) {
       if (errors.length) return sendJson(response, 400, { detail: 'A planilha tem linhas inválidas.', errors });
       return sendJson(response, 200, await importProducts(products));
     }
+    // Leitura do catálogo: só login, sem tela — orçamento, auditoria e mapa leem produtos e categorias.
     if (request.method === 'GET' && url.pathname === '/api/products') {
+      if (!(await getAuthenticatedUser(request))) return sendJson(response, 401, { detail: 'Não autenticado.' });
       const category = normalize(url.searchParams.get('category'));
       return sendJson(response, 200, { products: await listProducts(category || undefined) });
     }
@@ -356,6 +358,7 @@ async function requestHandler(request, response) {
       return sendJson(response, 200, { deleted: true });
     }
     if (request.method === 'GET' && url.pathname === '/api/categories') {
+      if (!(await getAuthenticatedUser(request))) return sendJson(response, 401, { detail: 'Não autenticado.' });
       return sendJson(response, 200, { categories: await listCategories() });
     }
     if (request.method === 'POST' && url.pathname === '/api/categories') {
@@ -378,6 +381,7 @@ async function requestHandler(request, response) {
       return sendJson(response, 200, { deleted: true });
     }
     if (request.method === 'GET' && url.pathname === '/api/groups') {
+      if (!(await getAuthenticatedUser(request))) return sendJson(response, 401, { detail: 'Não autenticado.' });
       return sendJson(response, 200, { groups: await listGroups() });
     }
     if (request.method === 'POST' && url.pathname === '/api/groups') {
@@ -393,6 +397,7 @@ async function requestHandler(request, response) {
       return sendJson(response, 200, { deleted: true });
     }
     if (request.method === 'GET' && url.pathname === '/api/resources') {
+      if (!(await getAuthenticatedUser(request))) return sendJson(response, 401, { detail: 'Não autenticado.' });
       return sendJson(response, 200, { resources: await listResources() });
     }
     if (request.method === 'POST' && url.pathname === '/api/resources') {
