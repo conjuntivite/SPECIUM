@@ -134,3 +134,58 @@ test('chooseRack: menor que cabe; nenhum cabe → o maior com veredito negativo;
   assert.equal(tooSmall.verdict.fits, false);
   assert.equal(chooseRack(units, [{ title: 'Quadro', enclosure: { kind: 'panel', width: 1, height: 1, depth: 1 } }]), null);
 });
+
+// ---------- Quadro de comando ----------
+const plateU = (key, title, width, height, depth = 40) => unit(key, title, { width, height, depth, mount: 'plate' });
+const panel = (width, height, depth = 200) => ({ kind: 'panel', width, height, depth });
+// Itens da imagem aprovada: 3 placas, controladora, fonte, DIN, 3 fontes de tomada, 3 baterias.
+const approved = [
+  plateU('1:0', 'Placa fonte', 120, 110), plateU('1:1', 'Placa fonte', 120, 110), plateU('1:2', 'Placa fonte', 120, 110),
+  plateU('2:0', 'Controladora', 150, 100, 60), plateU('3:0', 'Fonte 12V', 100, 60), plateU('4:0', 'Relés DIN', 120, 80, 70),
+  plateU('5:0', 'Fonte tomada', 70, 90, 45), plateU('5:1', 'Fonte tomada', 70, 90, 45), plateU('5:2', 'Fonte tomada', 70, 90, 45),
+  ...['0', '1', '2'].map((n) => unit(`6:${n}`, 'Bateria 7Ah', { width: 151, height: 94, depth: 65, mount: 'floor' })),
+];
+
+test('quadro da imagem aprovada: 3 faixas, baterias no piso, 594 de 700 mm, cabe', async () => {
+  const { checkPanel } = await load();
+  const layout = { rows: [['1:0', '1:1', '1:2'], ['2:0', '3:0', '4:0'], ['5:0', '5:1', '5:2']], floor: ['6:0', '6:1', '6:2'], edited: true };
+  const verdict = checkPanel(layout, approved, panel(500, 700));
+  assert.equal(verdict.fits, true);
+  assert.match(verdict.summary, /594 de 700 mm/);
+});
+
+test('autoPanelLayout: comporta os itens aprovados no 500×700 e põe baterias no piso', async () => {
+  const { autoPanelLayout, checkPanel } = await load();
+  const layout = autoPanelLayout(approved, panel(500, 700));
+  assert.deepEqual(layout.floor, ['6:0', '6:1', '6:2']);
+  assert.ok(layout.rows.every((r) => r.length));
+  assert.equal(checkPanel(layout, approved, panel(500, 700)).fits, true);
+});
+
+test('checkPanel: faixa mais larga que a útil não cabe; o auto quebra em outra faixa', async () => {
+  const { autoPanelLayout, checkPanel } = await load();
+  const wide = [plateU('1:0', 'A', 250, 100), plateU('2:0', 'B', 250, 100)];
+  assert.equal(checkPanel({ rows: [['1:0', '2:0']], floor: [], edited: true }, wide, panel(500, 700)).fits, false);
+  assert.equal(autoPanelLayout(wide, panel(500, 700)).rows.length, 2);
+});
+
+test('checkPanel: baterias somando mais que a largura não cabem', async () => {
+  const { checkPanel } = await load();
+  const bats = ['0', '1', '2', '3'].map((n) => unit(`6:${n}`, 'Bateria 7Ah', { width: 151, height: 94, depth: 65, mount: 'floor' }));
+  assert.equal(checkPanel({ rows: [], floor: bats.map((b) => b.key), edited: true }, bats, panel(500, 700)).fits, false);
+});
+
+test('checkPanel: régua lateral não ocupa altura', async () => {
+  const { checkPanel } = await load();
+  const regua = unit('9:0', 'Régua', { width: 50, height: 300, depth: 40, mount: 'side' });
+  const verdict = checkPanel({ rows: [], floor: [], edited: true }, [regua], panel(500, 700));
+  assert.equal(verdict.fits, true);
+  assert.match(verdict.summary, /Altura 50 de 700 mm/);
+});
+
+test('choosePanel: menor área que cabe; sem quadros → null', async () => {
+  const { choosePanel } = await load();
+  const boxes = [[600, 800], [400, 500], [500, 700]].map(([w, h]) => ({ title: `Quadro ${w}x${h}`, enclosure: panel(w, h) }));
+  assert.equal(choosePanel(approved, boxes).title, 'Quadro 500x700');
+  assert.equal(choosePanel(approved, [{ title: 'Rack', enclosure: { kind: 'rack', units: 8, depth: 450 } }]), null);
+});

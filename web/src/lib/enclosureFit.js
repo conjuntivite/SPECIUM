@@ -170,3 +170,47 @@ export function chooseRack(units, candidates) {
   })
   return tried.find((t) => t.verdict.fits) || tried.at(-1)
 }
+
+// ---------- Quadro de comando ----------
+// Chapa no fundo; eletrocalhas de DUCT_MM nas laterais e entre as faixas (uma em cima, uma abaixo de
+// cada faixa). Itens de chapa lado a lado nas faixas; baterias no piso; régua (`side`) na parede lateral.
+
+const panelRowLimit = (enclosure) => enclosure.width - 2 * DUCT_MM
+const tallest = (list) => Math.max(0, ...list.map((u) => u.dims.height))
+
+export function autoPanelLayout(units, enclosure) {
+  const measured = units.filter((u) => u.dims && u.dims.mount !== 'side')
+  const rows = packRows(measured.filter((u) => u.dims.mount !== 'floor'), panelRowLimit(enclosure))
+  return { rows: rows.map((r) => r.map((u) => u.key)), floor: measured.filter((u) => u.dims.mount === 'floor').map((u) => u.key), edited: false }
+}
+
+export function checkPanel(layout, units, enclosure) {
+  const byKey = new Map(units.map((u) => [u.key, u]))
+  const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
+  const base = baseVerdict(units, enclosure)
+  const limit = panelRowLimit(enclosure)
+  const rows = layout.rows.map(pick)
+  const floor = pick(layout.floor)
+  const height = (layout.rows.length + 1) * DUCT_MM + rows.reduce((sum, r) => sum + tallest(r), 0) + tallest(floor)
+  const widths = rows.map((r) => (r.length ? rowWidth(r) : 0))
+  widths.forEach((w, i) => { if (w > limit) base.problems.push(`faixa ${i + 1} com ${w} mm > ${limit} mm de largura`) })
+  const floorWidth = floor.length ? rowWidth(floor) : 0
+  if (floorWidth > enclosure.width) base.problems.push(`piso com ${floorWidth} mm > ${enclosure.width} mm de largura`)
+  if (height > enclosure.height) base.problems.unshift(`altura ${height} mm > ${enclosure.height} mm`)
+  const fullest = Math.max(0, ...widths)
+  const okText = `Altura ${height} de ${enclosure.height} mm${rows.length ? ` · faixa mais cheia ${fullest} de ${limit} mm` : ''}`
+  return finishVerdict(base, okText, enclosure)
+}
+
+// Menor quadro (área da chapa, depois profundidade) que comporta; nenhum → o maior; sem quadros → null.
+export function choosePanel(units, candidates) {
+  const area = (e) => e.width * e.height
+  const panels = candidates.filter((c) => c.enclosure?.kind === 'panel')
+    .sort((a, b) => area(a.enclosure) - area(b.enclosure) || a.enclosure.depth - b.enclosure.depth)
+  if (!panels.length) return null
+  const tried = panels.map((box) => {
+    const layout = autoPanelLayout(units, box.enclosure)
+    return { title: box.title, enclosure: box.enclosure, layout, verdict: checkPanel(layout, units, box.enclosure) }
+  })
+  return tried.find((t) => t.verdict.fits) || tried.at(-1)
+}
