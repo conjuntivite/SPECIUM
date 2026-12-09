@@ -24,3 +24,12 @@ export function swapProduct(items, itemId, title, newId) {
   const created = { id: newId, title, quantity: 1, icon: item.icon, containerId: item.containerId, containerOpen: true, averagePrice: null, bestOffer: null }
   return { items: [...decremented, created], targetId: newId, created }
 }
+
+// Categoria de um item: a que o servidor detectou (sugestões) vence; enquanto ela não chega (item recém
+// criado, ex.: troca de câmera), o título — "categoria marca modelo" (BudgetCanvas) ou só a categoria.
+// A mais longa ganha ("Câmera IP PoE" antes de "Câmera IP").
+export function itemCategory(title, detected, categoryValues) {
+  if (detected) return detected
+  const matches = categoryValues.filter((value) => title === value || title.startsWith(`${value} `))
+  return matches.sort((a, b) => b.length - a.length)[0] ?? null
+}

@@ -32,3 +32,12 @@ test('swapProduct: soma num item que já tem o produto no mesmo lugar; mesmo pro
   assert.equal(same.items, items);
   assert.equal(same.targetId, 1);
 });
+
+test('itemCategory: usa a detectada; sem ela, o começo do título (categoria marca modelo)', async () => {
+  const { itemCategory } = await load();
+  const values = ['Câmera IP', 'Câmera IP PoE', 'NVR'];
+  assert.equal(itemCategory('Câmera IP PoE Intelbras VIP 3430B', 'NVR', values), 'NVR');
+  assert.equal(itemCategory('Câmera IP PoE Intelbras VIP 3430B', undefined, values), 'Câmera IP PoE'); // o mais longo vence
+  assert.equal(itemCategory('Câmera IP', undefined, values), 'Câmera IP'); // item genérico: o título é a categoria
+  assert.equal(itemCategory('Cabo UTP', undefined, values), null);
+});

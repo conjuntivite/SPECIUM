@@ -5,7 +5,7 @@ import { angleFromTitle, resolutionFromTitle } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
-import { swapProduct } from '@/lib/budgetItems'
+import { itemCategory, swapProduct } from '@/lib/budgetItems'
 
 // Nó tem 220px de largura — 300px de passo deixa ~80px de vão entre eles.
 const NODE_SPACING_X = 300
@@ -543,9 +543,10 @@ export function useBudget(budgetId) {
   // associação item↔categoria por índice do container acima.
   const coverageByItemId = useMemo(() => {
     const shapeByCategory = new Map(categories.filter((c) => c.coverage).map((c) => [c.value, c.coverage]))
+    const categoryValues = categories.map((c) => c.value)
     const map = new Map()
     items.forEach((item, index) => {
-      const shape = shapeByCategory.get(suggestionsData.items?.[index]?.category)
+      const shape = shapeByCategory.get(itemCategory(item.title, suggestionsData.items?.[index]?.category, categoryValues))
       if (shape) map.set(item.id, { shape, resolution: resolutionFromTitle(item.title), angle: angleFromTitle(item.title) })
     })
     return map
