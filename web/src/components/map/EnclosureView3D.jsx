@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { U_MM, rackHeightU } from '@/lib/enclosureFit'
+import { DUCT_MM, GAP_MM, U_MM, panelMount, rackHeightU } from '@/lib/enclosureFit'
 
 // three + OrbitControls carregados uma vez, só ao abrir a janela (sem os .glb do simulador de câmera).
 let three
@@ -13,7 +13,7 @@ const m = (mm) => mm / 1000
 // Cores do tema ativo (Trade UI). Caixa e chapa usam primitivas: são a cor real do objeto
 // (rack preto, chapa laranja), não um estado da interface.
 const palette = () => ({
-  page: token('--bg-page'), box: token('--ink-900'), rail: token('--gray-600'), tray: token('--gray-500'),
+  page: token('--bg-page'), box: token('--ink-900'), panelBox: token('--gray-200'), rail: token('--gray-600'), tray: token('--gray-500'),
   item: token('--gray-200'), rail19: token('--info-fill'), text: token('--ink-900'), textOnRail: token('--white'),
   edge: token('--border-strong'), plate: token('--red-500'), duct: token('--gray-200'), floor: token('--gray-600'), estimated: token('--warning-fill'),
 })
@@ -98,7 +98,58 @@ function buildRack(THREE, enclosure, layout, units, colors) {
   return { group, center: new THREE.Vector3(0, H / 2, -D / 2), size: Math.max(EW, H, D) }
 }
 
-const BUILDERS = { rack: buildRack }
+// Quadro: chapa no fundo (z = −profundidade), frente em z = 0, piso em y = 0. Eletrocalhas de 50 mm
+// nas laterais e uma acima/abaixo de cada faixa; baterias no piso; réguas nas paredes laterais.
+function buildPanel(THREE, enclosure, layout, units, colors) {
+  const group = new THREE.Group()
+  const byKey = new Map(units.map((u) => [u.key, u]))
+  const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
+  const W = m(enclosure.width)
+  const H = m(enclosure.height)
+  const D = m(enclosure.depth)
+  const T = 0.01
+  const duct = m(DUCT_MM)
+  const back = -D + 0.004 // frente da chapa
+  const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); group.add(mesh); return mesh }
+  add(slab(THREE, W + 2 * T, H + 2 * T, T, colors.panelBox, colors.edge), 0, H / 2, -D - T / 2)
+  add(slab(THREE, T, H + 2 * T, D, colors.panelBox, colors.edge), -W / 2 - T / 2, H / 2, -D / 2)
+  add(slab(THREE, T, H + 2 * T, D, colors.panelBox, colors.edge), W / 2 + T / 2, H / 2, -D / 2)
+  add(slab(THREE, W, T, D, colors.panelBox, colors.edge), 0, H + T / 2, -D / 2)
+  add(slab(THREE, W, T, D, colors.panelBox, colors.edge), 0, -T / 2, -D / 2)
+  add(slab(THREE, W, H, 0.004, colors.plate), 0, H / 2, -D + 0.002)
+
+  // Faixas de cima para baixo, cada uma entre duas eletrocalhas.
+  let y = H
+  const hDuct = () => { add(slab(THREE, W - 2 * duct, duct, duct, colors.duct, colors.edge), 0, y - duct / 2, back + duct / 2); y -= duct }
+  hDuct()
+  layout.rows.forEach((keys) => {
+    const parts = pick(keys)
+    const rowH = m(Math.max(0, ...parts.map((u) => u.dims.height)))
+    let x = -W / 2 + duct
+    parts.forEach((u) => {
+      add(equipment(THREE, u, colors, { color: colors.item, textColor: colors.text }), x + m(u.dims.width) / 2, y - m(u.dims.height) / 2, back + m(u.dims.depth) / 2)
+      x += m(u.dims.width + GAP_MM)
+    })
+    y -= rowH
+    hDuct()
+  })
+  const ductBottom = y
+  for (const x of [-W / 2 + duct / 2, W / 2 - duct / 2]) add(slab(THREE, duct, H - ductBottom, duct, colors.duct, colors.edge), x, (H + ductBottom) / 2, back + duct / 2)
+
+  let fx = -W / 2
+  pick(layout.floor).forEach((u) => {
+    add(equipment(THREE, u, colors, { color: colors.floor, textColor: colors.textOnRail }), fx + m(u.dims.width) / 2, m(u.dims.height) / 2, back + m(u.dims.depth) / 2)
+    fx += m(u.dims.width + GAP_MM)
+  })
+  // Réguas: em pé, encostadas nas paredes laterais, alternando lados.
+  units.filter((u) => u.dims && panelMount(u) === 'side').forEach((u, i) => {
+    const standing = { ...u, dims: { ...u.dims, width: u.dims.height, height: Math.min(u.dims.width, enclosure.height * 0.8) } }
+    add(equipment(THREE, standing, colors, { color: colors.item, textColor: colors.text }), (i % 2 ? 1 : -1) * (W / 2 - m(u.dims.height) / 2), H * 0.6, -D / 2)
+  })
+  return { group, center: new THREE.Vector3(0, H / 2, -D / 2), size: Math.max(W, H, D) }
+}
+
+const BUILDERS = { rack: buildRack, panel: buildPanel }
 
 // Montagem em 3D: arrastar gira, roda aproxima. Recria só o conteúdo quando a arrumação muda.
 export function EnclosureView3D({ kind, enclosure, layout, units }) {

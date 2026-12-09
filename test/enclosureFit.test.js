@@ -254,3 +254,34 @@ test('joinRackSlot: soltar a peça na própria bandeja não a perde', async () =
   const layout = { slots: [{ unit: 2, keys: ['3:0'] }], edited: false };
   assert.deepEqual(joinRackSlot(layout, '3:0', 2).slots, [{ unit: 2, keys: ['3:0'] }]);
 });
+
+// ---------- Edição da arrumação do quadro ----------
+test('movePanelUnit: leva a peça para outra faixa, piso ou faixa nova; faixa que esvazia fica', async () => {
+  const { movePanelUnit } = await load();
+  const layout = { rows: [['1:0', '2:0'], ['3:0']], floor: ['6:0'], edited: false };
+  assert.deepEqual(movePanelUnit(layout, '3:0', { row: 0 }).rows, [['1:0', '2:0', '3:0'], []]);
+  const toFloor = movePanelUnit(layout, '2:0', { floor: true });
+  assert.deepEqual(toFloor.floor, ['6:0', '2:0']);
+  assert.deepEqual(toFloor.rows, [['1:0'], ['3:0']]);
+  const newRow = movePanelUnit(layout, '6:0', { newRow: true });
+  assert.deepEqual(newRow.rows, [['1:0', '2:0'], ['3:0'], ['6:0']]);
+  assert.deepEqual(newRow.floor, []);
+  assert.equal(newRow.edited, true);
+});
+
+test('removePanelRow: só remove faixa vazia', async () => {
+  const { removePanelRow } = await load();
+  const layout = { rows: [['1:0'], []], floor: [], edited: false };
+  assert.deepEqual(removePanelRow(layout, 1).rows, [['1:0']]);
+  assert.deepEqual(removePanelRow(layout, 0).rows, [['1:0'], []]);
+});
+
+test('quadro: régua de 19" vai para a parede lateral, não para a chapa', async () => {
+  const { autoPanelLayout, checkPanel, syncLayout } = await load();
+  const regua19 = unit('9:0', 'Régua 8 tomadas', { width: 482, height: 44, depth: 60, mount: 'rail19', units: 1 });
+  const units = [plateU('1:0', 'Placa fonte', 120, 110), regua19];
+  const layout = autoPanelLayout(units, panel(500, 700));
+  assert.deepEqual(layout.rows, [['1:0']]);
+  assert.equal(checkPanel(layout, units, panel(500, 700)).fits, true);
+  assert.deepEqual(syncLayout({ rows: [['1:0']], floor: [], edited: true }, units, 'panel').rows, [['1:0']]);
+});

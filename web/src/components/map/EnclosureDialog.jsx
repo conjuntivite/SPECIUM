@@ -1,11 +1,12 @@
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { autoLayout, checkLayout } from '@/lib/enclosureFit'
+import { autoLayout, checkLayout, panelMount } from '@/lib/enclosureFit'
 import { EnclosureView3D } from './EnclosureView3D'
 import { RackLayoutList } from './RackLayoutList'
+import { PanelLayoutList } from './PanelLayoutList'
 
-const LISTS = { rack: RackLayoutList }
+const LISTS = { rack: RackLayoutList, panel: PanelLayoutList }
 const sizeOf = (e) => (e.kind === 'rack' ? e.units : e.width * e.height)
 
 // Janela "Ver montagem 3D" de um Rack/Quadro no mapa: 3D à esquerda; à direita a caixa (trocar
@@ -19,7 +20,7 @@ export function EnclosureDialog({ state, boxes, onChangeLayout, onSwapBox }) {
     .sort((a, b) => sizeOf(a.enclosure) - sizeOf(b.enclosure))
     .map((b) => ({ ...b, fits: checkLayout(kind, layout, units, b.enclosure).fits }))
   const missing = units.filter((u) => !u.dims)
-  const side = units.filter((u) => u.dims?.mount === 'side')
+  const side = kind === 'panel' ? units.filter((u) => u.dims && panelMount(u) === 'side') : []
   const tone = !verdict.complete ? 'text-muted-foreground' : verdict.fits ? 'text-positive' : 'text-negative'
 
   return (

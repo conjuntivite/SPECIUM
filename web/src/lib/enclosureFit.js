@@ -37,12 +37,21 @@ export function syncLayout(layout, units, kind) {
   const rows = layout.rows.map((r) => r.filter((k) => live.has(k))) // faixa vazia fica: só o consultor remove
   const floor = layout.floor.filter((k) => live.has(k))
   const placed = new Set([...rows.flat(), ...floor])
-  units.filter((u) => u.dims && u.dims.mount !== 'side' && !placed.has(u.key)).forEach((u) => {
-    if (u.dims.mount === 'floor') floor.push(u.key)
+  units.filter((u) => u.dims && panelMount(u) !== 'side' && !placed.has(u.key)).forEach((u) => {
+    if (panelMount(u) === 'floor') floor.push(u.key)
     else if (rows.length) rows[rows.length - 1].push(u.key)
     else rows.push([u.key])
   })
   return { ...layout, rows, floor }
+}
+
+// Onde a peça vai no quadro: piso, parede lateral ou chapa. A régua de 19" (1U no rack) vai na
+// lateral do quadro, como nas montagens da empresa; o resto que não é piso/lateral vai na chapa.
+export function panelMount(u) {
+  const { mount } = u.dims
+  if (mount === 'floor' || mount === 'side') return mount
+  if (mount === 'rail19' && /\bregua\b/.test(normalize(u.title))) return 'side'
+  return 'plate'
 }
 
 // U que uma peça ou bandeja ocupa no rack. Trilho 19" usa o próprio U; o resto vai em bandeja.
@@ -179,9 +188,9 @@ const panelRowLimit = (enclosure) => enclosure.width - 2 * DUCT_MM
 const tallest = (list) => Math.max(0, ...list.map((u) => u.dims.height))
 
 export function autoPanelLayout(units, enclosure) {
-  const measured = units.filter((u) => u.dims && u.dims.mount !== 'side')
-  const rows = packRows(measured.filter((u) => u.dims.mount !== 'floor'), panelRowLimit(enclosure))
-  return { rows: rows.map((r) => r.map((u) => u.key)), floor: measured.filter((u) => u.dims.mount === 'floor').map((u) => u.key), edited: false }
+  const measured = units.filter((u) => u.dims && panelMount(u) !== 'side')
+  const rows = packRows(measured.filter((u) => panelMount(u) === 'plate'), panelRowLimit(enclosure))
+  return { rows: rows.map((r) => r.map((u) => u.key)), floor: measured.filter((u) => panelMount(u) === 'floor').map((u) => u.key), edited: false }
 }
 
 export function checkPanel(layout, units, enclosure) {
@@ -260,3 +269,17 @@ export const shiftRackSlot = (layout, unit, delta) => ({
   ...layout, edited: true,
   slots: layout.slots.map((s) => (s.unit === unit ? { ...s, unit: Math.max(1, s.unit + delta) } : s)),
 })
+
+// ---------- Edição da arrumação do quadro ----------
+// Destino: { row: i } | { floor: true } | { newRow: true }. Faixa que esvazia fica (o consultor remove).
+export function movePanelUnit(layout, key, target) {
+  const rows = layout.rows.map((r) => r.filter((k) => k !== key))
+  const floor = layout.floor.filter((k) => k !== key)
+  if (target.floor) floor.push(key)
+  else if (target.newRow) rows.push([key])
+  else rows[target.row] = [...rows[target.row], key]
+  return { ...layout, rows, floor, edited: true }
+}
+
+export const removePanelRow = (layout, index) => (layout.rows[index]?.length ? layout
+  : { ...layout, rows: layout.rows.filter((_, i) => i !== index), edited: true })
