@@ -28,7 +28,7 @@ const {
   extractFonteSpecs, extractCaboSpecs, extractMikrotikSpecs, extractRoteadorSpecs, extractAcabamentoSpecs,
 } = require('./lib/specs');
 const { computeCategoryMissingEssentials } = require('./lib/recipeEngine');
-const { sendJson, sendCsv, readJson, readBinary, serveStatic, serveFromDirectory, parseCookies } = require('./lib/http');
+const { errorResponse, sendJson, sendCsv, readJson, readBinary, serveStatic, serveFromDirectory, parseCookies } = require('./lib/http');
 const {
   validateSearchRequest, validateCompareRequest, validateRecipeItems, validateRecipePriceItems,
   validateProductRequest, validateCategoryRequest, validateResourceRequest,
@@ -500,7 +500,9 @@ async function requestHandler(request, response) {
     if (request.method === 'GET') return serveStatic(url.pathname, response);
     return sendJson(response, 404, { detail: 'Rota não encontrada.' });
   } catch (error) {
-    return sendJson(response, 400, { detail: error.message || 'Erro interno do servidor.' });
+    const { status, detail } = errorResponse(error);
+    if (status === 500) console.error(`[${request.method} ${url.pathname}]`, error);
+    return sendJson(response, status, { detail });
   }
 }
 

@@ -1342,3 +1342,11 @@ test('sessões têm índice TTL: o Mongo apaga as vencidas sozinho', async (t) =
   const indexes = await client.db(process.env.MONGODB_DB || 'comprador_inviolavel').collection('sessions').indexes();
   assert.ok(indexes.some((i) => i.key.expiresAt === 1 && i.expireAfterSeconds === 0), JSON.stringify(indexes));
 });
+
+test('errorResponse: falha do banco vira 500 genérico; erro de validação continua 400 com a mensagem', () => {
+  const { errorResponse } = require('../lib/http');
+  const dbDown = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:27017'), { name: 'MongoNetworkError' });
+  assert.deepEqual(errorResponse(dbDown), { status: 500, detail: 'Erro interno do servidor.' });
+  assert.deepEqual(errorResponse(new Error('Informe o e-mail.')), { status: 400, detail: 'Informe o e-mail.' });
+  assert.deepEqual(errorResponse(new Error('')), { status: 400, detail: 'Erro interno do servidor.' });
+});
