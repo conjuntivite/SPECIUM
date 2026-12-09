@@ -133,3 +133,12 @@ test('angleFromTitle: lente do título vira o ângulo (sensor 1/2.8"); sem lente
   assert.equal(angleFromTitle('CAMERA DE VIDEO VIP 1220 B FULL COLOR G4'), null);
   assert.equal(angleFromTitle('Rack 19" 600mm'), null); // fora da faixa de lente
 });
+
+test('lensFromTitle: resolução e ângulo do nome da câmera; null no que o nome não traz', async () => {
+  const { lensFromTitle } = await load();
+  const vip = lensFromTitle('Câmera IP PoE Intelbras VIP 3430B IA 4 MP LENTE FIXA 3,6MM');
+  assert.equal(vip.resolution, 2560);
+  near(vip.angle, 75.75, 0.01);
+  assert.equal(lensFromTitle('Câmera VIPC 1230B FULL HD 2,8MM').resolution, 1920);
+  assert.deepEqual(lensFromTitle('Câmera IP Intelbras VIP 1220 B G4'), { resolution: null, angle: null });
+});

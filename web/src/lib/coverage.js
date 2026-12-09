@@ -17,13 +17,17 @@ const WIDTH_BY_MP = { 1: 1280, 2: 1920, 3: 2304, 4: 2560, 5: 2592, 6: 3072, 8: 3
 
 // Resolução padrão do equipamento a partir do título do orçamento ("Câmera IP 4MP PoE" → 2560).
 // Sem sinal no título cai no padrão (Full HD) — o consultor ajusta no popup.
-export function resolutionFromTitle(title) {
+export const resolutionFromTitle = (title) => resolutionInTitle(title) ?? COVERAGE_DEFAULTS.resolution
+
+// Só o que o título diz (null sem sinal) — pra saber se o consultor precisa informar a resolução.
+function resolutionInTitle(title) {
   const t = String(title || '').toLowerCase()
   const mp = t.match(/\b(\d{1,2})\s*mp\b/)
   if (mp && WIDTH_BY_MP[mp[1]]) return WIDTH_BY_MP[mp[1]]
   if (/\b4k\b/.test(t)) return 3840
-  if (/\bhd\b/.test(t) && !/full\s?hd/.test(t)) return 1280
-  return COVERAGE_DEFAULTS.resolution
+  if (/full\s?hd|1080p?\b/.test(t)) return 1920
+  if (/\bhd\b|720p?\b/.test(t)) return 1280
+  return null
 }
 
 // Faixas de densidade de pixels (px/m) da IEC 62676-4:2025 (vídeo visível visto por operador; térmica e
@@ -61,6 +65,9 @@ export function angleFromTitle(title) {
   if (!focal || focal < FOCAL_LIMITS[0] || focal > FOCAL_LIMITS[1]) return null
   return lensAngle(focal, Object.fromEntries(SENSORS)[DEFAULT_SENSOR])
 }
+
+// Lente de uma câmera cadastrada pelo nome; null no que o nome não traz (aí o consultor informa).
+export const lensFromTitle = (title) => ({ resolution: resolutionInTitle(title), angle: angleFromTitle(title) })
 
 // Mapa: lat/lng reais. Aproximação plana ao redor do ponto — sobra pra alcance de dezenas de metros.
 export const geoFrame = {

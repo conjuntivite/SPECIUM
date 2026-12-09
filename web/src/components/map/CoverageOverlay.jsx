@@ -165,7 +165,7 @@ export function CoverageFields({ marker: saved, coverage: { shape, resolution: d
             ))}
             <li>No alcance ({Math.round(range)} m): {Math.round(pixelDensity(resolution, angle, range))} px/m</li>
           </ul>
-          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} lensFromTitle={lensFromTitle} onChange={onChange} />
+          <CameraSimulationDialog marker={marker} defaultResolution={defaultResolution} onChange={onChange} />
         </>
       ) : null}
     </div>
