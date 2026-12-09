@@ -176,3 +176,11 @@ test('lensOf: ficha do catálogo vence o título; sem ficha, o título', async (
   assert.equal(fromTitle.focal, null);
   assert.deepEqual(lensOf('Câmera IP Intelbras VIP 91210 F', { resolution: 4619, angle: null, focal: 1.85 }), { resolution: 4619, angle: null, focal: 1.85 });
 });
+
+test('lensOf: ficha incompleta completa campo a campo — ângulo pela focal+sensor, depois pelo nome', async () => {
+  const { lensOf, lensAngle } = await load();
+  const lens = lensOf('Câmera IP X 2MP 2,8MM', { resolution: 2560, angle: null, focal: 4, sensor: '1/2.9' });
+  assert.equal(lens.resolution, 2560);
+  near(lens.angle, lensAngle(4, 5.45), 0.01); // 1/2.9" = 5,45 mm de largura (tabela SENSORS)
+  near(lensOf('Câmera IP X 2MP 2,8MM', { resolution: 2560, angle: null, focal: null, sensor: null }).angle, 90, 0.01);
+});

@@ -54,3 +54,26 @@ test('applyCameraPlan: grava a ficha no produto existente e cria os novos; listP
   const mine = (await db.listProducts()).filter((p) => p.model.includes(tag));
   assert.deepEqual(mine.map((p) => [p.model, p.camera]), [[`${tag} antigo`, camera], [`${tag} novo`, camera]]);
 });
+
+test('parseCameraRows: resolução exata "LxA" e categoria por linha (datasheets Hikvision)', () => {
+  const [row] = parseCameraRows('|DS-2CE16D0T-LPFS (3,6 mm)|1920x1080||3.6|78|F|1|0|Câmera Analógica');
+  assert.deepEqual(row, { code: '', model: 'DS-2CE16D0T-LPFS (3,6 mm)', inLine: true, category: 'Câmera Analógica', camera: { resolution: 1920, angle: 78, focal: 3.6, sensor: null } });
+});
+
+test('planCameraImport: variantes de lente — o produto pega a da lente do nome; sem lente no nome, a mais aberta; produto novo por variante', () => {
+  const rows = parseCameraRows([
+    '|DS-2CD1021G2-LIU (2,8 mm)|1920x1080|1/2.9|2.8|101|F|1|0|Câmera IP PoE',
+    '|DS-2CD1021G2-LIU (4 mm)|1920x1080|1/2.9|4|80|F|1|0|Câmera IP PoE',
+  ].join('\n'));
+  const existing = [
+    { id: 'a', category: 'Câmera IP PoE', brand: 'Hikvision', model: 'CAMERA IP DS-2CD1021G2-LIU 4MM BULLET' },
+    { id: 'b', category: 'Câmera IP PoE', brand: 'Hikvision', model: 'DS-2CD1021G2-LIU' },
+  ];
+  const plan = planCameraImport(rows, existing, new Set(['Câmera IP PoE']), 'Hikvision');
+  assert.deepEqual(plan.update.map((u) => [u.id, u.model]), [['a', 'DS-2CD1021G2-LIU (4 mm)'], ['b', 'DS-2CD1021G2-LIU (2,8 mm)']]);
+  assert.deepEqual(plan.create, []); // as duas variantes já estão cobertas
+  const fresh = planCameraImport(rows, [], new Set(['Câmera IP PoE']), 'Hikvision');
+  assert.deepEqual(fresh.create.map((c) => [c.category, c.brand, c.model]), [
+    ['Câmera IP PoE', 'Hikvision', 'DS-2CD1021G2-LIU (2,8 mm)'], ['Câmera IP PoE', 'Hikvision', 'DS-2CD1021G2-LIU (4 mm)'],
+  ]);
+});

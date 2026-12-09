@@ -1354,3 +1354,26 @@ test('login: tentativas em paralelo contam no limite (429); senha certa antes do
   assert.equal((await login(email, 'senha12345')).status, 200);
   assert.equal((await login(email, 'errada1234')).status, 400); // zerou: não bloqueia
 });
+
+test('produto de câmera: POST/PUT gravam a ficha (`camera`); PUT sem o campo mantém; null apaga; valor fora da faixa = 400', async (t) => {
+  const server = http.createServer(requestHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const fetch = await loggedInFetch(baseUrl, t);
+  const send = (method, path, body) => fetch(`${baseUrl}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const model = `__teste__camera-${Date.now()}`;
+  const camera = { resolution: 2560, angle: 78, focal: 3.6, sensor: '1/2.9' };
+  const created = await (await send('POST', '/api/products', { category: 'Câmera IP PoE', brand: 'Intelbras', model, camera })).json();
+  t.after(async () => {
+    const client = await MongoClient.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017');
+    try { await client.db(process.env.MONGODB_DB || 'comprador_inviolavel').collection('products').deleteMany({ model }); } finally { await client.close(); }
+  });
+  assert.deepEqual(created.camera, camera);
+  const find = async () => (await (await fetch(`${baseUrl}/api/products`)).json()).products.find((p) => p.id === created.id);
+  assert.equal((await send('PUT', `/api/products/${created.id}`, { category: 'Câmera IP PoE', brand: 'Intelbras', model })).status, 200);
+  assert.deepEqual((await find()).camera, camera);
+  assert.equal((await send('PUT', `/api/products/${created.id}`, { category: 'Câmera IP PoE', brand: 'Intelbras', model, camera: null })).status, 200);
+  assert.equal((await find()).camera, undefined);
+  assert.equal((await send('POST', '/api/products', { category: 'Câmera IP PoE', brand: 'Intelbras', model, camera: { resolution: 2560, angle: 5 } })).status, 400);
+});

@@ -25,12 +25,18 @@ import {
   createCategory, getGroups, getResources, getCategories,
   createGroup, deleteGroup, createResource, deleteResource,
 } from '@/lib/api'
+import { RESOLUTIONS, SENSORS } from '@/lib/coverage'
 
 const emptyForm = { category: '', brand: '', model: '' }
+const emptyCamera = { resolution: '', angle: '', focal: '', sensor: '' }
+const cameraForm = (camera) => (camera ? Object.fromEntries(Object.entries(emptyCamera).map(([k]) => [k, camera[k] == null ? '' : String(camera[k]).replace(/"$/, '')])) : emptyCamera)
 
 export function ProductFormDialog({ open, product, brands = [], initialValues, onOpenChange, onSubmit }) {
   const catalog = useCategories()
   const [form, setForm] = useState(emptyForm)
+  const [camera, setCamera] = useState(emptyCamera)
+  // Categorias marcadas como câmera (aba Categorias): só elas mostram os campos da ficha técnica.
+  const [cameraCategories, setCameraCategories] = useState(() => new Set())
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -94,9 +100,13 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
   useEffect(() => {
     if (open) {
       setForm(product ? { category: product.category, brand: product.brand, model: product.model } : { ...emptyForm, ...initialValues })
+      setCamera(cameraForm(product?.camera))
       setError('')
+      getCategories().then((data) => setCameraCategories(new Set((data.categories || []).filter((c) => c.coverage === 'camera').map((c) => c.value)))).catch(() => {})
     }
   }, [open, product, initialValues])
+
+  const isCamera = cameraCategories.has(form.category)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -107,7 +117,9 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
     setSaving(true)
     setError('')
     try {
-      await onSubmit(form)
+      // Câmera: ficha vazia = null (apaga a gravada); resto da validação é do servidor.
+      const filled = Object.values(camera).some((v) => v !== '')
+      await onSubmit(isCamera ? { ...form, camera: filled ? { ...camera, sensor: camera.sensor || null } : null } : form)
     } catch (err) {
       setError(err.message || 'Erro ao salvar produto.')
     } finally {
@@ -185,6 +197,48 @@ export function ProductFormDialog({ open, product, brands = [], initialValues, o
                   placeholder="Ex: DS-7216K1-HQHIMS"
                 />
               </div>
+
+              {isCamera ? (
+                <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-3">
+                  <legend className="flex items-center gap-1.5 px-1 text-sm font-medium">
+                    Ficha técnica da câmera
+                    <InfoHint>
+                      Dados do datasheet. O mapa e o "Simular visão" usam estes valores; campo vazio é lido do nome
+                      do modelo (ex.: "4MP", "2,8MM"). Sem ângulo, ele é calculado pela distância focal e pelo sensor.
+                    </InfoHint>
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      Resolução
+                      <Select value={camera.resolution} onValueChange={(value) => setCamera((c) => ({ ...c, resolution: value }))}>
+                        <SelectTrigger className="w-full"><SelectValue placeholder="Do nome" /></SelectTrigger>
+                        <SelectContent>
+                          {camera.resolution && !RESOLUTIONS.some(([w]) => String(w) === camera.resolution) ? <SelectItem value={camera.resolution}>{camera.resolution} px</SelectItem> : null}
+                          {RESOLUTIONS.map(([width, text]) => <SelectItem key={width} value={String(width)}>{text}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      Sensor
+                      <Select value={camera.sensor} onValueChange={(value) => setCamera((c) => ({ ...c, sensor: value }))}>
+                        <SelectTrigger className="w-full"><SelectValue placeholder="Não informado" /></SelectTrigger>
+                        <SelectContent>
+                          {camera.sensor && !SENSORS.some(([name]) => name === `${camera.sensor}"`) ? <SelectItem value={camera.sensor}>{camera.sensor}"</SelectItem> : null}
+                          {SENSORS.map(([name]) => <SelectItem key={name} value={name.replace(/"$/, '')}>{name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      Distância focal (mm)
+                      <Input type="number" inputMode="decimal" step="0.1" min="0.5" value={camera.focal} onChange={(e) => setCamera((c) => ({ ...c, focal: e.target.value }))} placeholder="Ex: 2,8" />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      Ângulo horizontal (°)
+                      <Input type="number" inputMode="decimal" step="0.1" min="10" value={camera.angle} onChange={(e) => setCamera((c) => ({ ...c, angle: e.target.value }))} placeholder="Ex: 101" />
+                    </label>
+                  </div>
+                </fieldset>
+              ) : null}
 
               {error ? <p className="text-sm text-destructive">{error}</p> : null}
             </div>

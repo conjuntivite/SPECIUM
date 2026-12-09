@@ -72,9 +72,17 @@ export const lensFromTitle = (title) => ({ resolution: resolutionInTitle(title),
 
 // Lente de um item: a ficha do produto cadastrado (`camera`, vinda do datasheet) vence o nome.
 // null no que nenhum dos dois traz — aí o consultor informa no popup.
+// Ficha incompleta completa campo a campo: ângulo pela focal + sensor da ficha, depois pelo nome.
 export function lensOf(title, camera) {
-  if (camera) return { resolution: camera.resolution ?? null, angle: camera.angle ?? null, focal: camera.focal ?? null }
-  return { ...lensFromTitle(title), focal: null }
+  const fromTitle = lensFromTitle(title)
+  if (!camera) return { ...fromTitle, focal: null }
+  const width = Object.fromEntries(SENSORS)[`${String(camera.sensor || '').replace(/["”]$/, '')}"`]
+  const angleFromFocal = camera.focal && width ? lensAngle(camera.focal, width) : null
+  return {
+    resolution: camera.resolution ?? fromTitle.resolution,
+    angle: camera.angle ?? angleFromFocal ?? fromTitle.angle,
+    focal: camera.focal ?? null,
+  }
 }
 
 // Mapa: lat/lng reais. Aproximação plana ao redor do ponto — sobra pra alcance de dezenas de metros.

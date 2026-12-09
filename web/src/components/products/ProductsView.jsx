@@ -140,7 +140,14 @@ export function ProductsView() {
                 <TableCell><ProductIcon icon={categoryIcons[product.category]} className="size-4 text-muted-foreground" /></TableCell>
                 <TableCell>{categoryLabels[product.category] || product.category}</TableCell>
                 <TableCell>{product.brand}</TableCell>
-                <TableCell>{product.model}</TableCell>
+                <TableCell>
+                  {product.model}
+                  {product.camera ? (
+                    <span className="block text-xs text-muted-foreground tabular-nums">
+                      {[`${product.camera.resolution} px`, product.camera.focal && `${String(product.camera.focal).replace('.', ',')} mm`, product.camera.angle && `${String(product.camera.angle).replace('.', ',')}°`].filter(Boolean).join(' · ')}
+                    </span>
+                  ) : null}
+                </TableCell>
                 <TableCell className="text-right">
                   <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(product)}>Editar</Button>
                   <Button type="button" variant="destructive" size="sm" onClick={() => handleDelete(product)}>Excluir</Button>

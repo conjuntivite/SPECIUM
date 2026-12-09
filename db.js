@@ -39,16 +39,20 @@ async function listProducts(category) {
   return docs.map(toProduct);
 }
 
-async function createProduct({ category, brand, model }) {
+async function createProduct({ category, brand, model, camera }) {
   const products = await getProductsCollection();
-  const { insertedId } = await products.insertOne({ category, brand, model, createdAt: new Date() });
-  return { id: insertedId.toString(), category, brand, model };
+  const extra = camera ? { camera } : {};
+  const { insertedId } = await products.insertOne({ category, brand, model, ...extra, createdAt: new Date() });
+  return { id: insertedId.toString(), category, brand, model, ...extra };
 }
 
-async function updateProduct(id, { category, brand, model }) {
+// `camera` ausente mantém a ficha gravada; null apaga.
+async function updateProduct(id, { category, brand, model, camera }) {
   if (!ObjectId.isValid(id)) return false;
   const products = await getProductsCollection();
-  const { matchedCount } = await products.updateOne({ _id: new ObjectId(id) }, { $set: { category, brand, model } });
+  const change = camera === null ? { $set: { category, brand, model }, $unset: { camera: '' } }
+    : { $set: { category, brand, model, ...(camera ? { camera } : {}) } };
+  const { matchedCount } = await products.updateOne({ _id: new ObjectId(id) }, change);
   return matchedCount > 0;
 }
 

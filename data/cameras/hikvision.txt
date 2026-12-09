@@ -1,0 +1,71 @@
+# Câmeras Hikvision — datasheets PT-BR da Central de Documentos (hikvision.com/pt-br/support/document-center/Datasheets), lidos em 2026-12-09.
+# codigo|modelo (lente)|LxA|sensor|focal (mm)|ângulo H (°)|lente|em linha|fora de linha|categoria
+|DS-2CD1021G2-LIU (2,8 mm)|1920x1080|1/2.9|2.8|101|F|1|0|Câmera IP PoE
+|DS-2CD1021G2-LIU (4 mm)|1920x1080|1/2.9|4|80|F|1|0|Câmera IP PoE
+|DS-2CD1023G2-LIUF (2,8 mm)|1920x1080|1/2.9|2.8|103|F|1|0|Câmera IP PoE
+|DS-2CD1023G2-LIUF (4 mm)|1920x1080|1/2.9|4|83|F|1|0|Câmera IP PoE
+|DS-2CD1027G2H-LIUF (2,8 mm)|1920x1080|1/2.8|2.8|115|F|1|0|Câmera IP PoE
+|DS-2CD1027G2H-LIUF (4 mm)|1920x1080|1/2.8|4|94|F|1|0|Câmera IP PoE
+|DS-2CD1041G2-LIU (2,8 mm)|2560x1440|1/2.8|2.8|104|F|1|0|Câmera IP PoE
+|DS-2CD1041G2-LIU (4 mm)|2560x1440|1/2.8|4|82|F|1|0|Câmera IP PoE
+|DS-2CD1047G2H-LIUF (2,8 mm)|2560x1440|1/3|2.8|115|F|1|0|Câmera IP PoE
+|DS-2CD1047G2H-LIUF (4 mm)|2560x1440|1/3|4|94|F|1|0|Câmera IP PoE
+|DS-2CD1141G2-LIUF (2,8 mm)|2560x1440|1/2.8|2.8|104|F|1|0|Câmera IP PoE
+|DS-2CD1141G2-LIUF (4 mm)|2560x1440|1/2.8|4|82|F|1|0|Câmera IP PoE
+|DS-2CD1147G2H-LIUF (2,8 mm)|2560x1440|1/3|2.8|96|F|1|0|Câmera IP PoE
+|DS-2CD1147G2H-LIUF (4 mm)|2560x1440|1/3|4|80|F|1|0|Câmera IP PoE
+|DS-2CD1321G2-LIU (2,8 mm)|1920x1080|1/2.9|2.8|101|F|1|0|Câmera IP PoE
+|DS-2CD1321G2-LIU (4 mm)|1920x1080|1/2.9|4|80|F|1|0|Câmera IP PoE
+|DS-2CD1343G2-LIUF (2,8 mm)|2560x1440|1/3|2.8|98|F|1|0|Câmera IP PoE
+|DS-2CD1343G2-LIUF (4 mm)|2560x1440|1/3|4|78|F|1|0|Câmera IP PoE
+|DS-2CD1623G2-LIZSU (2,8-12 mm)|1920x1080|1/2.9|2.8a12|102.4-31.2|F|1|0|Câmera IP PoE
+|DS-2CD1T23G2-LIUF (4 mm)|1920x1080|1/2.9|4|83|F|1|0|Câmera IP PoE
+|DS-2CD1T23G2-LIUF (6 mm)|1920x1080|1/2.9|6|51|F|1|0|Câmera IP PoE
+|DS-2CD1T27G2H-LIUF (2,8 mm)|1920x1080|1/2.8|2.8|115|F|1|0|Câmera IP PoE
+|DS-2CD1T27G2H-LIUF (4 mm)|1920x1080|1/2.8|4|94|F|1|0|Câmera IP PoE
+|DS-2CD1T43G2-LIUF (4 mm)|2560x1440|1/3|4|78|F|1|0|Câmera IP PoE
+|DS-2CD1T43G2-LIUF (6 mm)|2560x1440|1/3|6|49|F|1|0|Câmera IP PoE
+|DS-2CD1T47G2H-LIUF (2,8 mm)|2560x1440|1/3|2.8|115|F|1|0|Câmera IP PoE
+|DS-2CD1T47G2H-LIUF (4 mm)|2560x1440|1/3|4|94|F|1|0|Câmera IP PoE
+|DS-2CE10DF3T-LFS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE10DF3T-LFS (3,6 mm)|1920x1080||3.6|85|F|1|0|Câmera Analógica
+|DS-2CE10KF0T-LPFS (2,8 mm)|2960x1665||2.8|110|F|1|0|Câmera Analógica
+|DS-2CE10KF0T-LPFS (3,6 mm)|2960x1665||3.6|94|F|1|0|Câmera Analógica
+|DS-2CE16D0T-EXIPF (2,8 mm)|1920x1080||2.8|96.5|F|1|0|Câmera Analógica
+|DS-2CE16D0T-EXIPF (3,6 mm)|1920x1080||3.6|76.9|F|1|0|Câmera Analógica
+|DS-2CE16D0T-ITPFS (2,8 mm)|1920x1080||2.8|106.4|F|1|0|Câmera Analógica
+|DS-2CE16D0T-ITPFS (3,6 mm)|1920x1080||3.6|79.6|F|1|0|Câmera Analógica
+|DS-2CE16D0T-ITPFS (6 mm)|1920x1080||6|51.9|F|1|0|Câmera Analógica
+|DS-2CE16D0T-LPFS (2,8 mm)|1920x1080||2.8|101|F|1|0|Câmera Analógica
+|DS-2CE16D0T-LPFS (3,6 mm)|1920x1080||3.6|78|F|1|0|Câmera Analógica
+|DS-2CE16D0T-LPTS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE16D0T-LPTS (3,6 mm)|1920x1080||3.6|87|F|1|0|Câmera Analógica
+|DS-2CE16D0T-LPXTS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE16D0T-LPXTS (3,6 mm)|1920x1080||3.6|87|F|1|0|Câmera Analógica
+|DS-2CE16H0T-ITPFS (2,8 mm)|2560x1944||2.8|85.5|F|1|0|Câmera Analógica
+|DS-2CE16H0T-ITPFS (3,6 mm)|2560x1944||3.6|80.1|F|1|0|Câmera Analógica
+|DS-2CE16H0T-ITPFS (6 mm)|2560x1944||6|57.1|F|1|0|Câmera Analógica
+|DS-2CE16K0T-LPFS (2,8 mm)|2960x1665||2.8|104.9|F|1|0|Câmera Analógica
+|DS-2CE16K0T-LPFS (3,6 mm)|2960x1665||3.6|81.3|F|1|0|Câmera Analógica
+|DS-2CE18D0T-LFS (2,8 mm)|1920x1080||2.8|101|F|1|0|Câmera Analógica
+|DS-2CE18D0T-LFS (3,6 mm)|1920x1080||3.6|78|F|1|0|Câmera Analógica
+|DS-2CE18D0T-LFS (6 mm)|1920x1080||6|49.2|F|1|0|Câmera Analógica
+|DS-2CE70DF0T-LPFS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE70DF0T-LPFS (3,6 mm)|1920x1080||3.6|84|F|1|0|Câmera Analógica
+|DS-2CE70KF0T-LPFS (2,8 mm)|2960x1665||2.8|110|F|1|0|Câmera Analógica
+|DS-2CE70KF0T-LPFS (3,6 mm)|2960x1665||3.6|94|F|1|0|Câmera Analógica
+|DS-2CE72DF0T-LFS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE72DF0T-LFS (3,6 mm)|1920x1080||3.6|84|F|1|0|Câmera Analógica
+|DS-2CE72DF3T-LFS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE72DF3T-LFS (3,6 mm)|1920x1080||3.6|85|F|1|0|Câmera Analógica
+|DS-2CE76D0T-EXLPF (2,8 mm)|1920x1080||2.8|97|F|1|0|Câmera Analógica
+|DS-2CE76D0T-EXLPF (3,6 mm)|1920x1080||3.6|77|F|1|0|Câmera Analógica
+|DS-2CE76D0T-LPFS (2,8 mm)|1920x1080||2.8|101|F|1|0|Câmera Analógica
+|DS-2CE76D0T-LPFS (3,6 mm)|1920x1080||3.6|78|F|1|0|Câmera Analógica
+|DS-2CE76K0T-LPFS (2,8 mm)|2960x1665||2.8|104.9|F|1|0|Câmera Analógica
+|DS-2CE76K0T-LPFS (3,6 mm)|2960x1665||3.6|81.3|F|1|0|Câmera Analógica
+|DS-2CE78D0T-LXTS (2,8 mm)|1920x1080||2.8|105|F|1|0|Câmera Analógica
+|DS-2CE78D0T-LXTS (3,6 mm)|1920x1080||3.6|87|F|1|0|Câmera Analógica
+|DS-2CE12DF3T-PIRXOS (2,8 mm)|1920x1080||2.8|98|F|1|0|Câmera Analógica
+|DS-2CE12DF3T-PIRXOS (3,6 mm)|1920x1080||3.6|77|F|1|0|Câmera Analógica
+|DS-2CE12DF3T-PIRXOS (6 mm)|1920x1080||6|51|F|1|0|Câmera Analógica
