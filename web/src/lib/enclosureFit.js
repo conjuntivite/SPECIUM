@@ -40,7 +40,7 @@ export function syncLayout(layout, units, kind, enclosure) {
   units.filter((u) => u.dims && panelMount(u) !== 'side' && !placed.has(u.key)).forEach((u) => {
     if (panelMount(u) === 'floor') return floor.push(u.key)
     const byKey = new Map(units.map((x) => [x.key, x]))
-    const fits = (row) => rowWidth([...row.map((k) => byKey.get(k)).filter((x) => x?.dims), u]) <= panelRowLimit(enclosure)
+    const fits = (row) => rowWidth([...row.map((k) => byKey.get(k)).filter((x) => x?.dims), u]) <= panelRowLimit(enclosure, layout)
     const row = rows.find(fits)
     if (row) row.push(u.key)
     else rows.push([u.key])
@@ -187,7 +187,10 @@ export function chooseRack(units, candidates) {
 // Chapa no fundo; eletrocalhas de DUCT_MM nas laterais e entre as faixas (uma em cima, uma abaixo de
 // cada faixa). Itens de chapa lado a lado nas faixas; baterias no piso; régua (`side`) na parede lateral.
 
-const panelRowLimit = (enclosure) => enclosure.width - 2 * DUCT_MM
+// Eletrocalhas entram por padrão; o consultor pode tirá-las na janela do mapa (layout.ducts = false).
+export const ductMm = (layout) => (layout?.ducts === false ? 0 : DUCT_MM)
+export const panelRowLimit = (enclosure, layout) => enclosure.width - 2 * ductMm(layout)
+export const toggleDucts = (layout) => ({ ...layout, ducts: layout.ducts === false, edited: true })
 const tallest = (list) => Math.max(0, ...list.map((u) => u.dims.height))
 
 export function autoPanelLayout(units, enclosure) {
@@ -200,10 +203,10 @@ export function checkPanel(layout, units, enclosure) {
   const byKey = new Map(units.map((u) => [u.key, u]))
   const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
   const base = baseVerdict(units, enclosure)
-  const limit = panelRowLimit(enclosure)
+  const limit = panelRowLimit(enclosure, layout)
   const rows = layout.rows.map(pick)
   const floor = pick(layout.floor)
-  const height = (layout.rows.length + 1) * DUCT_MM + rows.reduce((sum, r) => sum + tallest(r), 0) + tallest(floor)
+  const height = (layout.rows.length + 1) * ductMm(layout) + rows.reduce((sum, r) => sum + tallest(r), 0) + tallest(floor)
   const widths = rows.map((r) => (r.length ? rowWidth(r) : 0))
   widths.forEach((w, i) => { if (w > limit) base.problems.push(`faixa ${i + 1} com ${w} mm > ${limit} mm de largura`) })
   const floorWidth = floor.length ? rowWidth(floor) : 0

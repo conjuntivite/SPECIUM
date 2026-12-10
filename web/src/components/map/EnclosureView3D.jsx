@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DUCT_MM, GAP_MM, U_MM, panelMount, rackHeightU } from '@/lib/enclosureFit'
+import { GAP_MM, U_MM, ductMm, panelMount, rackHeightU } from '@/lib/enclosureFit'
 
 // three + OrbitControls carregados uma vez, só ao abrir a janela (sem os .glb do simulador de câmera).
 let three
@@ -108,7 +108,7 @@ function buildPanel(THREE, enclosure, layout, units, colors) {
   const H = m(enclosure.height)
   const D = m(enclosure.depth)
   const T = 0.01
-  const duct = m(DUCT_MM)
+  const duct = m(ductMm(layout))
   const back = -D + 0.004 // frente da chapa
   const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); group.add(mesh); return mesh }
   add(slab(THREE, W + 2 * T, H + 2 * T, T, colors.panelBox, colors.edge), 0, H / 2, -D - T / 2)
@@ -120,7 +120,7 @@ function buildPanel(THREE, enclosure, layout, units, colors) {
 
   // Faixas de cima para baixo, cada uma entre duas eletrocalhas.
   let y = H
-  const hDuct = () => { add(slab(THREE, W - 2 * duct, duct, duct, colors.duct, colors.edge), 0, y - duct / 2, back + duct / 2); y -= duct }
+  const hDuct = () => { if (duct) add(slab(THREE, W - 2 * duct, duct, duct, colors.duct, colors.edge), 0, y - duct / 2, back + duct / 2); y -= duct }
   hDuct()
   layout.rows.forEach((keys) => {
     const parts = pick(keys)
@@ -134,7 +134,7 @@ function buildPanel(THREE, enclosure, layout, units, colors) {
     hDuct()
   })
   const ductBottom = y
-  for (const x of [-W / 2 + duct / 2, W / 2 - duct / 2]) add(slab(THREE, duct, H - ductBottom, duct, colors.duct, colors.edge), x, (H + ductBottom) / 2, back + duct / 2)
+  if (duct) for (const x of [-W / 2 + duct / 2, W / 2 - duct / 2]) add(slab(THREE, duct, H - ductBottom, duct, colors.duct, colors.edge), x, (H + ductBottom) / 2, back + duct / 2)
 
   let fx = -W / 2
   pick(layout.floor).forEach((u) => {

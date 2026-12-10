@@ -309,3 +309,18 @@ test('enclosureState: arrumação salva sem edição do consultor é refeita par
   assert.equal(state.suggested.title, 'Rack 8U');
   assert.equal(state.layout.slots.length, 4);
 });
+
+// ---------- Quadro sem eletrocalhas (opção do consultor no mapa) ----------
+test('quadro sem eletrocalhas: altura e largura útil não descontam os 50 mm', async () => {
+  const { checkPanel, toggleDucts } = await load();
+  const units = [plateU('1:0', 'A', 450, 100)];
+  const withDucts = { rows: [['1:0']], floor: [], edited: true };
+  assert.equal(checkPanel(withDucts, units, panel(500, 700)).fits, false); // 450 > 400 de faixa útil
+  const without = toggleDucts(withDucts);
+  assert.equal(without.ducts, false);
+  assert.equal(without.edited, true);
+  const verdict = checkPanel(without, units, panel(500, 700));
+  assert.equal(verdict.fits, true);
+  assert.match(verdict.summary, /Altura 100 de 700 mm/);
+  assert.equal(toggleDucts(without).ducts, true);
+});

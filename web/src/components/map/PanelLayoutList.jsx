@@ -1,7 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faArrowDown, faArrowUp, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 import { Button } from '@/components/ui/button'
-import { DUCT_MM, GAP_MM, movePanelUnit, removePanelRow } from '@/lib/enclosureFit'
+import { GAP_MM, movePanelUnit, panelRowLimit, removePanelRow, toggleDucts } from '@/lib/enclosureFit'
 
 const DRAG_TYPE = 'text/x-enclosure-unit'
 const rowWidth = (parts) => parts.reduce((sum, u) => sum + u.dims.width, 0) + GAP_MM * Math.max(0, parts.length - 1)
@@ -11,7 +11,7 @@ const rowWidth = (parts) => parts.reduce((sum, u) => sum + u.dims.width, 0) + GA
 export function PanelLayoutList({ layout, units, enclosure, readOnly, onChange }) {
   const byKey = new Map(units.map((u) => [u.key, u]))
   const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
-  const limit = enclosure.width - 2 * DUCT_MM
+  const limit = panelRowLimit(enclosure, layout)
   const drop = (target) => (readOnly ? {} : {
     onDragOver: (e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) e.preventDefault() },
     onDrop: (e) => { const key = e.dataTransfer.getData(DRAG_TYPE); if (key) onChange(movePanelUnit(layout, key, target)) },
@@ -41,6 +41,11 @@ export function PanelLayoutList({ layout, units, enclosure, readOnly, onChange }
   )
 
   return (
+    <>
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={layout.ducts !== false} disabled={readOnly} onChange={() => onChange(toggleDucts(layout))} className="size-4 accent-[var(--fg-primary)]" />
+      Eletrocalhas (50 mm nas laterais e entre as faixas)
+    </label>
     <ol className="flex flex-col gap-1">
       {layout.rows.map((keys, i) => {
         const parts = pick(keys)
@@ -71,5 +76,6 @@ export function PanelLayoutList({ layout, units, enclosure, readOnly, onChange }
         </span>
       </li>
     </ol>
+    </>
   )
 }
