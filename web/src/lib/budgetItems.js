@@ -47,5 +47,18 @@ export function rebalanceLayout(layout, fromId, toId, fromQuantity) {
   return { ...layout, markers: markers.map((m) => (m === moved ? { ...rest, itemId: toId } : m)) }
 }
 
+// Item removido do orçamento: tira os marcadores dele (e as linhas ligadas a eles) do mapa/planta.
+// Sem isso, um item novo que reaproveite o id herda os marcadores e já nasce com a cota cheia.
+export function dropItemFromLayout(layout, itemId) {
+  const markers = layout?.markers || []
+  const gone = new Set(markers.filter((m) => m.itemId === itemId).map((m) => m.id))
+  if (!gone.size) return layout
+  return {
+    ...layout,
+    markers: markers.filter((m) => !gone.has(m.id)),
+    lines: (layout.lines || []).filter((l) => !gone.has(l.fromId) && !gone.has(l.toId)),
+  }
+}
+
 // Título do item no orçamento a partir do produto cadastrado (o mesmo de BudgetCanvas).
 export const productTitle = (product) => `${product.category} ${product.brand} ${product.model}`.trim()

@@ -5,7 +5,7 @@ import { COVERAGE_DEFAULTS, lensOf } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
-import { itemCategory, productTitle, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
+import { dropItemFromLayout, itemCategory, productTitle, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
 
 // Nó tem 220px de largura — 300px de passo deixa ~80px de vão entre eles.
 const NODE_SPACING_X = 300
@@ -342,6 +342,8 @@ export function useBudget(budgetId) {
       .map((item) => (item.containerId === itemId ? { ...item, containerId: null } : item)))
     const flowKey = itemFlowKey({ id: itemId })
     setConnections((prev) => prev.filter((c) => c.source !== flowKey && c.target !== flowKey))
+    setMapLayout((prev) => dropItemFromLayout(prev, itemId))
+    setFloorPlanLayout((prev) => dropItemFromLayout(prev, itemId))
   }, [])
 
   // Ligação manual entre dois cards, arrastada de um handle a outro — independente do motor de

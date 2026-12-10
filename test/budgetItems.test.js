@@ -51,3 +51,18 @@ test('rebalanceLayout: marcador excedente do item antigo vai pro item novo, sem 
   assert.equal(rebalanceLayout(layout, 1, 9, 2), layout);
   assert.deepEqual(rebalanceLayout({}, 1, 9, 0), {}); // vista vazia não quebra
 });
+
+test('dropItemFromLayout: remover o item apaga os marcadores dele e as linhas ligadas a eles', async () => {
+  const { dropItemFromLayout } = await load();
+  const layout = {
+    markers: [{ id: 'a', itemId: 9 }, { id: 'b', itemId: 7 }, { id: 'c', itemId: 9 }],
+    lines: [{ id: 'l1', fromId: 'a', toId: 'b' }, { id: 'l2', fromId: 'b', toId: 'b2' }],
+    addressPoint: { lat: 1, lng: 2 },
+  };
+  const out = dropItemFromLayout(layout, 9);
+  assert.deepEqual(out.markers, [{ id: 'b', itemId: 7 }]);
+  assert.deepEqual(out.lines, [{ id: 'l2', fromId: 'b', toId: 'b2' }]);
+  assert.deepEqual(out.addressPoint, { lat: 1, lng: 2 });
+  assert.equal(dropItemFromLayout(layout, 99), layout); // item sem marcador: nada muda
+  assert.deepEqual(dropItemFromLayout({}, 9), {}); // vista vazia não quebra
+});
