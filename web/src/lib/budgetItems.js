@@ -62,3 +62,10 @@ export function dropItemFromLayout(layout, itemId) {
 
 // Título do item no orçamento a partir do produto cadastrado (o mesmo de BudgetCanvas).
 export const productTitle = (product) => `${product.category} ${product.brand} ${product.model}`.trim()
+
+// Filtro de grupos dos menus "adicionar item" do canvas. Nada marcado — ou só grupos que não existem
+// mais no catálogo — mostra tudo, para o menu nunca ficar vazio.
+export function filterCatalogGroups(catalog, groups) {
+  const shown = catalog.filter((g) => groups.includes(g.group))
+  return shown.length ? shown : catalog
+}

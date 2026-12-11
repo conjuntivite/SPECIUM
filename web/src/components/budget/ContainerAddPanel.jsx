@@ -7,14 +7,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useCategories } from '@/hooks/useCategories'
 
 // Vive só dentro do rodapé de um container aberto (FlowNode) — dois seletores de "ação" (escolher
 // já dispara, não fica com valor selecionado): categoria nova direto pro container, ou um item solto
 // do canvas que já existia antes de virar container. Reaproveita o <Select> do shadcn (mesmo
 // componente do SearchForm/ProductFormDialog) em vez de um popover novo.
-export function ContainerAddPanel({ containerId, looseItems, onAddCategory, onMoveToContainer }) {
-  const catalog = useCategories()
+export function ContainerAddPanel({ containerId, catalog, looseItems, onAddCategory, onMoveToContainer }) {
 
   return (
     <div className="nodrag flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>

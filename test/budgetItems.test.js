@@ -66,3 +66,11 @@ test('dropItemFromLayout: remover o item apaga os marcadores dele e as linhas li
   assert.equal(dropItemFromLayout(layout, 99), layout); // item sem marcador: nada muda
   assert.deepEqual(dropItemFromLayout({}, 9), {}); // vista vazia não quebra
 });
+
+test('filterCatalogGroups: mostra só os grupos marcados; nenhum (ou só grupos que sumiram) = tudo', async () => {
+  const { filterCatalogGroups } = await load();
+  const catalog = [{ group: 'Câmeras', items: [1] }, { group: 'Controle de acesso e alarme', items: [2] }, { group: 'Rede', items: [3] }];
+  assert.deepEqual(filterCatalogGroups(catalog, ['Controle de acesso e alarme']).map((g) => g.group), ['Controle de acesso e alarme']);
+  assert.equal(filterCatalogGroups(catalog, []), catalog);
+  assert.equal(filterCatalogGroups(catalog, ['Grupo renomeado']), catalog);
+});

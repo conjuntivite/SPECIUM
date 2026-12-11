@@ -125,7 +125,7 @@ export function FlowNode({ data, dragging, selected }) {
   const {
     item, onRemove, onQtyChange, hasCriticalGap, isLinked,
     isContainer, containerOpen, containerSize, childCount, childQuantityTotal, childValueTotal,
-    containedIn, onToggleContainer, onRemoveFromContainer, onAddCategoryToContainer, onMoveToContainer, onResizeContainer, looseItems,
+    containedIn, onToggleContainer, onRemoveFromContainer, onAddCategoryToContainer, onMoveToContainer, onResizeContainer, looseItems, addCatalog,
     readOnly, shownTitle, needsProduct, onPickProduct,
   } = data
   const unitValue = parseBRL(item.averagePrice)
@@ -218,7 +218,7 @@ export function FlowNode({ data, dragging, selected }) {
               (acima) fica fixo, sobra de altura ao arrastar os cantos vira gap aqui, não embaixo. */}
           {!readOnly ? (
             <div className="mt-auto shrink-0">
-              <ContainerAddPanel containerId={item.id} looseItems={looseItems || []} onAddCategory={onAddCategoryToContainer} onMoveToContainer={onMoveToContainer} />
+              <ContainerAddPanel containerId={item.id} catalog={addCatalog || []} looseItems={looseItems || []} onAddCategory={onAddCategoryToContainer} onMoveToContainer={onMoveToContainer} />
             </div>
           ) : null}
         </div>

@@ -18,6 +18,8 @@ import { displayTitle } from '@/lib/itemTitle'
 import { CABLES } from '@/lib/cables'
 import { FlowNode, CONTAINER_GRID, CONTAINER_FOOTER_HEIGHT } from './FlowNode'
 import { ProductPickerDialog } from './ProductPickerDialog'
+import { GroupFilter } from './GroupFilter'
+import { filterCatalogGroups } from '@/lib/budgetItems'
 
 const nodeTypes = { confirmed: FlowNode }
 
@@ -120,6 +122,8 @@ function resolveContainerOverlaps(allNodes) {
   return { positionUpdates, sizeUpdates }
 }
 
+const GROUPS_KEY = 'specium.canvasGroups'
+
 export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToProducts, readOnly }, ref) {
   const catalog = useCategories()
   // Uma sugestão de capacidade (ex.: "Conectividade Gigabit") pode ter mais de uma categoria
@@ -136,6 +140,13 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
     [catalog]
   )
   const categoryValues = useMemo(() => catalog.flatMap((group) => group.items.map((item) => item.value)), [catalog])
+  // Grupos marcados no filtro do canvas (guardado no navegador); vale para os dois menus de adicionar item.
+  const [shownGroups, setShownGroups] = useState(() => { try { return JSON.parse(localStorage.getItem(GROUPS_KEY)) || [] } catch { return [] } })
+  const changeShownGroups = useCallback((groups) => {
+    setShownGroups(groups)
+    try { localStorage.setItem(GROUPS_KEY, JSON.stringify(groups)) } catch { /* storage indisponível, só não persiste */ }
+  }, [])
+  const addCatalog = useMemo(() => filterCatalogGroups(catalog, shownGroups), [catalog, shownGroups])
   const { screenToFlowPosition, zoomIn, zoomOut, fitView, getIntersectingNodes, getNodes } = useReactFlow()
   // Posição do último clique com botão direito — usada como ponto de spawn ao adicionar item
   // pelo menu (equivalente ao ponto de solto do drag-and-drop da suggestions strip).
@@ -217,6 +228,7 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
         onMoveToContainer: budget.moveToContainer,
         onResizeContainer: budget.resizeContainer,
         onAddCategoryToContainer: handleAddCategoryToContainer,
+        addCatalog,
         // Item solto não pode "mover pra dentro de si mesmo" — filtra o próprio container da lista
         // que o ContainerAddPanel dele mostra (só importa pra node que é container, mas filtrar
         // sempre é mais simples do que decidir condicionalmente aqui).
@@ -227,7 +239,7 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
         readOnly,
       },
     })))
-  }, [budget.nodes, handleNodeRemove, budget.updateQuantity, handleToggleContainer, budget.removeFromContainer, budget.moveToContainer, budget.resizeContainer, handleAddCategoryToContainer, handleItemPickProduct, looseItems, readOnly, categoryValues])
+  }, [budget.nodes, handleNodeRemove, budget.updateQuantity, handleToggleContainer, budget.removeFromContainer, budget.moveToContainer, budget.resizeContainer, handleAddCategoryToContainer, handleItemPickProduct, looseItems, readOnly, categoryValues, addCatalog])
 
   // Ao abrir o canvas, centraliza no primeiro item adicionado (menor id entre os soltos) — uma vez
   // só, depois que o React Flow mediu os cards (sem medida, fitView não sabe o tamanho do node).
@@ -389,6 +401,11 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
             onNodeClick={noop}
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={2} color="var(--color-flow-grid)" />
+            {!readOnly ? (
+              <Panel position="top-right">
+                <GroupFilter groups={catalog.map((g) => g.group)} selected={shownGroups} onChange={changeShownGroups} />
+              </Panel>
+            ) : null}
             <Panel position="bottom-left" className="flex flex-col gap-1 rounded-lg border border-border bg-card/90 p-2 text-xs">
               <span className="font-medium text-muted-foreground">{readOnly ? 'Cabos' : 'Cabo da próxima ligação'}</span>
               {CABLES.map((c) => (
@@ -410,7 +427,7 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
             <ContextMenuSub>
               <ContextMenuSubTrigger><FontAwesomeIcon icon={faPlus} className="size-4" /> Adicionar item</ContextMenuSubTrigger>
               <ContextMenuSubContent className="max-h-[70vh] overflow-y-auto">
-                {catalog.map((group) => (
+                {addCatalog.map((group) => (
                   <ContextMenuSub key={group.group}>
                     <ContextMenuSubTrigger>{group.group}</ContextMenuSubTrigger>
                     <ContextMenuSubContent className="max-h-[70vh] overflow-y-auto">
