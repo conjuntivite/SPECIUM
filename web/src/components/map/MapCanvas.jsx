@@ -440,10 +440,10 @@ export function MapCanvas({ budgetId, lat, lng, items, coverageByItemId, enclosu
                 contextmenu: (e) => { e.originalEvent.preventDefault(); removeMarker(marker.id) },
               }}
             >
-              {(children.length || coverageShape) && armedItemId !== 'link' ? (
+              {(children.length || coverageShape || enclosure) && armedItemId !== 'link' ? (
                 <Popup>
                   {coverageShape ? <CoverageFields marker={marker} coverage={coverageShape} itemTitle={item.title} onChange={(patch) => updateMarker(marker.id, patch)} onSwapProduct={onSwapItemProduct ? (title) => updateMarker(marker.id, { itemId: onSwapItemProduct(marker.itemId, title), resolution: undefined, angle: undefined, sensor: undefined }) : null} /> : null}
-                  {children.length ? (
+                  {children.length || enclosure ? (
                     <EnclosureSummary
                       state={enclosure}
                       itemTitle={item.title}

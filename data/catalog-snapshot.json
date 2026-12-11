@@ -4748,7 +4748,7 @@
       "value": "Porteiro IP (Áudio)"
     },
     {
-      "canBeContainer": false,
+      "canBeContainer": true,
       "capacity": null,
       "coverage": null,
       "group": "Acabamento",
