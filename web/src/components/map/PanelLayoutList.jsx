@@ -1,7 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faArrowDown, faArrowUp, faTrashCan } from '@fortawesome/free-solid-svg-icons'
+import { faArrowDown, faArrowUp, faRotate, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 import { Button } from '@/components/ui/button'
-import { GAP_MM, movePanelUnit, panelRowLimit, removePanelRow, toggleDucts } from '@/lib/enclosureFit'
+import { GAP_MM, ductSlots, movePanelUnit, orientUnits, panelRowLimit, removePanelRow, toggleDucts, toggleLying } from '@/lib/enclosureFit'
 
 const DRAG_TYPE = 'text/x-enclosure-unit'
 const rowWidth = (parts) => parts.reduce((sum, u) => sum + u.dims.width, 0) + GAP_MM * Math.max(0, parts.length - 1)
@@ -9,7 +9,7 @@ const rowWidth = (parts) => parts.reduce((sum, u) => sum + u.dims.width, 0) + GA
 // Faixas da chapa (de cima para baixo) e o piso. Arrastar leva a peça para outra faixa, para o piso
 // ou para "nova faixa"; as setas da peça a levam para a faixa de cima/de baixo (teclado).
 export function PanelLayoutList({ layout, units, enclosure, readOnly, onChange }) {
-  const byKey = new Map(units.map((u) => [u.key, u]))
+  const byKey = new Map(orientUnits(units, layout).map((u) => [u.key, u]))
   const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
   const limit = panelRowLimit(enclosure, layout)
   const drop = (target) => (readOnly ? {} : {
@@ -27,6 +27,12 @@ export function PanelLayoutList({ layout, units, enclosure, readOnly, onChange }
     >
       {u.title}
       {u.estimated ? <span className="text-[var(--warning)]">· estimada</span> : null}
+      {u.lyingDown ? <span className="text-muted-foreground">· deitado</span> : null}
+      {readOnly ? null : (
+        <button type="button" aria-label={u.lyingDown ? `Pôr ${u.title} em pé` : `Deitar ${u.title} na chapa`} aria-pressed={!!u.lyingDown} title={u.lyingDown ? 'Pôr em pé' : 'Deitar na chapa'} onClick={() => onChange(toggleLying(layout, u.key))} className="text-muted-foreground hover:text-foreground">
+          <FontAwesomeIcon icon={faRotate} className="size-3" />
+        </button>
+      )}
       {readOnly || rowIndex == null ? null : (
         <>
           <button type="button" aria-label={`Levar ${u.title} para a faixa de cima`} disabled={rowIndex === 0} onClick={() => onChange(movePanelUnit(layout, u.key, { row: rowIndex - 1 }))} className="text-muted-foreground hover:text-foreground disabled:opacity-40">
@@ -43,9 +49,10 @@ export function PanelLayoutList({ layout, units, enclosure, readOnly, onChange }
   return (
     <>
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={layout.ducts !== false} disabled={readOnly} onChange={() => onChange(toggleDucts(layout))} className="size-4 accent-[var(--fg-primary)]" />
-      Eletrocalhas (50 mm nas laterais e entre as faixas)
+      <input type="checkbox" checked={ductSlots(layout).size > 0} disabled={readOnly} onChange={() => onChange(toggleDucts(layout))} className="size-4 accent-[var(--fg-primary)]" />
+      Eletrocalhas de 50 mm em todas as posições
     </label>
+    {readOnly ? null : <p className="text-xs text-muted-foreground">Clique numa eletrocalha no 3D para tirá-la, ou na marca translúcida para pôr uma ali.</p>}
     <ol className="flex flex-col gap-1">
       {layout.rows.map((keys, i) => {
         const parts = pick(keys)

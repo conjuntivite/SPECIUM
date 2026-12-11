@@ -37,9 +37,9 @@ export function syncLayout(layout, units, kind, enclosure) {
   const rows = layout.rows.map((r) => r.filter((k) => live.has(k))) // faixa vazia fica: só o consultor remove
   const floor = layout.floor.filter((k) => live.has(k))
   const placed = new Set([...rows.flat(), ...floor])
+  const byKey = new Map(orientUnits(units, layout).map((x) => [x.key, x]))
   units.filter((u) => u.dims && panelMount(u) !== 'side' && !placed.has(u.key)).forEach((u) => {
     if (panelMount(u) === 'floor') return floor.push(u.key)
-    const byKey = new Map(units.map((x) => [x.key, x]))
     const fits = (row) => rowWidth([...row.map((k) => byKey.get(k)).filter((x) => x?.dims), u]) <= panelRowLimit(enclosure, layout)
     const row = rows.find(fits)
     if (row) row.push(u.key)
@@ -187,10 +187,32 @@ export function chooseRack(units, candidates) {
 // Chapa no fundo; eletrocalhas de DUCT_MM nas laterais e entre as faixas (uma em cima, uma abaixo de
 // cada faixa). Itens de chapa lado a lado nas faixas; baterias no piso; régua (`side`) na parede lateral.
 
-// Eletrocalhas entram por padrão; o consultor pode tirá-las na janela do mapa (layout.ducts = false).
-export const ductMm = (layout) => (layout?.ducts === false ? 0 : DUCT_MM)
-export const panelRowLimit = (enclosure, layout) => enclosure.width - 2 * ductMm(layout)
-export const toggleDucts = (layout) => ({ ...layout, ducts: layout.ducts === false, edited: true })
+// Eletrocalhas em posições fixas que o consultor liga/desliga no 3D: 'h<i>' acima da faixa i ('h<n>'
+// abaixo da última), 'left' e 'right'. Quadro novo começa sem nenhuma; arrumação editada antes das
+// posições (layout.ducts, todas ou nenhuma) é lida como estava.
+// shortcut: 'h<i>' segue o índice da faixa; remover faixa do meio desloca as calhas de baixo, rever se incomodar.
+const allDucts = (layout) => [...layout.rows.map((_, i) => `h${i}`), `h${layout.rows.length}`, 'left', 'right']
+export const ductSlots = (layout) => new Set(layout?.ductSlots ?? (layout?.edited && layout.ducts !== false ? allDucts(layout) : []))
+export const panelRowLimit = (enclosure, layout) => {
+  const d = ductSlots(layout)
+  return enclosure.width - DUCT_MM * (d.has('left') + d.has('right'))
+}
+export const toggleDuct = (layout, slot) => {
+  const d = ductSlots(layout)
+  if (!d.delete(slot)) d.add(slot)
+  return { ...layout, ductSlots: [...d], edited: true }
+}
+// Checkbox da lista: liga todas se não há nenhuma, senão tira todas.
+export const toggleDucts = (layout) => ({ ...layout, ductSlots: ductSlots(layout).size ? [] : allDucts(layout), edited: true })
+
+// Peça deitada na chapa (ex.: DVR com o fundo encostado na chapa): altura e profundidade trocam.
+export const toggleLying = (layout, key) => {
+  const lying = layout.lying ?? []
+  return { ...layout, lying: lying.includes(key) ? lying.filter((k) => k !== key) : [...lying, key], edited: true }
+}
+export const orientUnits = (units, layout) => (layout?.lying?.length
+  ? units.map((u) => (u.dims && layout.lying.includes(u.key) ? { ...u, lyingDown: true, dims: { ...u.dims, height: u.dims.depth, depth: u.dims.height } } : u))
+  : units)
 const tallest = (list) => Math.max(0, ...list.map((u) => u.dims.height))
 
 export function autoPanelLayout(units, enclosure) {
@@ -199,14 +221,17 @@ export function autoPanelLayout(units, enclosure) {
   return { rows: rows.map((r) => r.map((u) => u.key)), floor: measured.filter((u) => panelMount(u) === 'floor').map((u) => u.key), edited: false }
 }
 
-export function checkPanel(layout, units, enclosure) {
+export function checkPanel(layout, rawUnits, enclosure) {
+  const units = orientUnits(rawUnits, layout)
   const byKey = new Map(units.map((u) => [u.key, u]))
   const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
   const base = baseVerdict(units, enclosure)
   const limit = panelRowLimit(enclosure, layout)
   const rows = layout.rows.map(pick)
   const floor = pick(layout.floor)
-  const height = (layout.rows.length + 1) * ductMm(layout) + rows.reduce((sum, r) => sum + tallest(r), 0) + tallest(floor)
+  const ducts = ductSlots(layout)
+  const hDucts = layout.rows.filter((_, i) => ducts.has(`h${i}`)).length + ducts.has(`h${layout.rows.length}`)
+  const height = hDucts * DUCT_MM + rows.reduce((sum, r) => sum + tallest(r), 0) + tallest(floor)
   const widths = rows.map((r) => (r.length ? rowWidth(r) : 0))
   widths.forEach((w, i) => { if (w > limit) base.problems.push(`faixa ${i + 1} com ${w} mm > ${limit} mm de largura`) })
   const floorWidth = floor.length ? rowWidth(floor) : 0
@@ -283,13 +308,14 @@ export const shiftRackSlot = (layout, index, delta) => ({
 })
 
 // ---------- Edição da arrumação do quadro ----------
-// Destino: { row: i } | { floor: true } | { newRow: true }. Faixa que esvazia fica (o consultor remove).
+// Destino: { row: i, index? } | { floor: true } | { newRow: true }. Sem index, vai para o fim da faixa.
+// Faixa que esvazia fica (o consultor remove).
 export function movePanelUnit(layout, key, target) {
   const rows = layout.rows.map((r) => r.filter((k) => k !== key))
   const floor = layout.floor.filter((k) => k !== key)
   if (target.floor) floor.push(key)
   else if (target.newRow) rows.push([key])
-  else rows[target.row] = [...rows[target.row], key]
+  else rows[target.row].splice(target.index ?? rows[target.row].length, 0, key)
   return { ...layout, rows, floor, edited: true }
 }
 

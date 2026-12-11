@@ -5,7 +5,7 @@ import { COVERAGE_DEFAULTS, lensOf } from '@/lib/coverage'
 import { CONTAINER_GRID, containerNodeSize } from '@/components/budget/FlowNode'
 import { dedupeUnsatisfiedSuggestions } from '@/lib/suggestions'
 import { cableById } from '@/lib/cables'
-import { dropItemFromLayout, itemCategory, productTitle, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
+import { addContainerCopy, dropItemFromLayout, itemCategory, productTitle, rebalanceLayout, swapProduct } from '@/lib/budgetItems'
 
 // Nó tem 220px de largura — 300px de passo deixa ~80px de vão entre eles.
 const NODE_SPACING_X = 300
@@ -367,10 +367,6 @@ export function useBudget(budgetId) {
     setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, icon: icon || null } : item)))
   }, [])
 
-  const updateQuantity = useCallback((itemId, delta) => {
-    setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, quantity: clampQuantity(item.quantity + delta) } : item)))
-  }, [])
-
   // Item genérico (só a categoria, ex.: vindo do Assistente) ganha o produto escolhido: troca título
   // e ícone e mantém quantidade, posição, ligações e container. Preço/oferta já buscados eram da
   // categoria genérica, não do modelo — zera pra não mostrar valor de outro produto.
@@ -555,6 +551,29 @@ export function useBudget(budgetId) {
     items.forEach((item) => { if (item.containerId != null) ids.add(item.containerId) })
     return ids
   }, [items, suggestionsData, containerCategoryValues])
+
+  // + num rack/quadro cria outra caixa (card novo, vazio), não ×2: cada uma tem os próprios equipamentos.
+  // Se o mapa/planta tem mais marcadores do item que a quantidade (caixa "×2" antiga reduzida com −),
+  // o que sobra passa para a caixa nova.
+  const updateQuantity = useCallback((itemId, delta) => {
+    if (delta > 0 && isContainerItemIds.has(itemId)) {
+      const result = addContainerCopy(items, itemId, nextItemIdRef.current + 1)
+      if (!result.created) return
+      nextItemIdRef.current = result.created.id
+      setItems(result.items)
+      if (result.created.containerId == null) {
+        setPositions((prev) => {
+          const from = prev[itemFlowKey({ id: itemId })]
+          return { ...prev, [itemFlowKey(result.created)]: from ? { x: from.x + NODE_SPACING_X, y: from.y } : { x: 60, y: 60 } }
+        })
+      }
+      const left = items.find((it) => it.id === itemId).quantity
+      setMapLayout((prev) => rebalanceLayout(prev, itemId, result.created.id, left))
+      setFloorPlanLayout((prev) => rebalanceLayout(prev, itemId, result.created.id, left))
+      return
+    }
+    setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, quantity: clampQuantity(item.quantity + delta) } : item)))
+  }, [items, isContainerItemIds])
 
   // Itens cuja categoria mostra área de cobertura no mapa/planta (câmera, central de alarme sem
   // fio...) → { shape: 'cone' | 'circle' | 'camera', resolution padrão lida do título }. Mesma

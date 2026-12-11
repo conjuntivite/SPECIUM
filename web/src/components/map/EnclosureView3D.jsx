@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { GAP_MM, U_MM, ductMm, panelMount, rackHeightU } from '@/lib/enclosureFit'
+import { DUCT_MM, GAP_MM, U_MM, ductSlots, moveRackUnit, toggleDuct, movePanelUnit, orientUnits, panelMount, rackHeightU } from '@/lib/enclosureFit'
+
+const DRAG_TYPE = 'text/x-enclosure-unit' // o mesmo das listas ao lado
 
 // three + OrbitControls carregados uma vez, só ao abrir a janela (sem os .glb do simulador de câmera).
 let three
@@ -41,6 +43,7 @@ function equipment(THREE, unit, colors, { color, textColor }) {
   const side = new THREE.MeshLambertMaterial({ color: new THREE.Color(color) })
   const front = new THREE.MeshBasicMaterial({ map: labelTexture(THREE, unit.title, color, textColor, width / height) })
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(m(width), m(height), m(depth)), [side, side, side, side, front, side])
+  mesh.userData.key = unit.key // para arrastar a peça dentro do 3D
   if (unit.estimated) {
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: new THREE.Color(colors.estimated) })))
   }
@@ -95,20 +98,30 @@ function buildRack(THREE, enclosure, layout, units, colors) {
       x += m(u.dims.width) + 0.01
     })
   })
-  return { group, center: new THREE.Vector3(0, H / 2, -D / 2), size: Math.max(EW, H, D) }
+  // Soltar uma peça da lista no 3D: a altura do ponto vira o U onde ela começa.
+  const place = (key, p) => {
+    if (p.y < 0 || p.y > H || Math.abs(p.x) > EW / 2) return null
+    return moveRackUnit(layout, key, Math.min(enclosure.units, Math.floor((H - p.y) / m(U_MM)) + 1))
+  }
+  return { group, center: new THREE.Vector3(0, H / 2, -D / 2), size: Math.max(EW, H, D), dropZ: -D / 2, place }
 }
 
 // Quadro: chapa no fundo (z = −profundidade), frente em z = 0, piso em y = 0. Eletrocalhas de 50 mm
-// nas laterais e uma acima/abaixo de cada faixa; baterias no piso; réguas nas paredes laterais.
-function buildPanel(THREE, enclosure, layout, units, colors) {
+// nas posições que o consultor ligou (laterais, acima/abaixo das faixas); baterias no piso; réguas
+// nas paredes laterais. Editável: posição sem calha vira um fantasma fino que se clica para pôr.
+function buildPanel(THREE, enclosure, layout, rawUnits, colors, editable) {
   const group = new THREE.Group()
+  const units = orientUnits(rawUnits, layout) // peças deitadas: altura ⇄ profundidade
   const byKey = new Map(units.map((u) => [u.key, u]))
   const pick = (keys) => keys.map((k) => byKey.get(k)).filter((u) => u?.dims)
   const W = m(enclosure.width)
   const H = m(enclosure.height)
   const D = m(enclosure.depth)
   const T = 0.01
-  const duct = m(ductMm(layout))
+  const duct = m(DUCT_MM)
+  const ducts = ductSlots(layout)
+  const left = ducts.has('left') ? duct : 0
+  const right = ducts.has('right') ? duct : 0
   const back = -D + 0.004 // frente da chapa
   const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); group.add(mesh); return mesh }
   add(slab(THREE, W + 2 * T, H + 2 * T, T, colors.panelBox, colors.edge), 0, H / 2, -D - T / 2)
@@ -118,23 +131,43 @@ function buildPanel(THREE, enclosure, layout, units, colors) {
   add(slab(THREE, W, T, D, colors.panelBox, colors.edge), 0, -T / 2, -D / 2)
   add(slab(THREE, W, H, 0.004, colors.plate), 0, H / 2, -D + 0.002)
 
-  // Faixas de cima para baixo, cada uma entre duas eletrocalhas.
+  // Eletrocalha ligada (ocupa espaço) ou fantasma clicável; userData.duct = a posição.
+  const GHOST = 0.016
+  const ductAt = (slot, w, h, x, yc) => {
+    const on = ducts.has(slot)
+    if (!on && !editable) return
+    const mesh = add(on ? slab(THREE, w, h, duct, colors.duct, colors.edge) : slab(THREE, w, h, duct, colors.duct), x, yc, back + duct / 2)
+    if (!on) Object.assign(mesh.material, { transparent: true, opacity: 0.35 })
+    mesh.userData.duct = slot
+  }
+  // Faixas de cima para baixo; calha 'h<i>' acima da faixa i. `zones` guarda a faixa de altura
+  // de cada uma (com a calha de baixo) e o centro de cada peça, para soltar peças no 3D.
   let y = H
-  const hDuct = () => { if (duct) add(slab(THREE, W - 2 * duct, duct, duct, colors.duct, colors.edge), 0, y - duct / 2, back + duct / 2); y -= duct }
-  hDuct()
-  layout.rows.forEach((keys) => {
+  const zones = []
+  const hDuct = (i) => {
+    const on = ducts.has(`h${i}`)
+    ductAt(`h${i}`, W - left - right, on ? duct : GHOST, (left - right) / 2, on ? y - duct / 2 : y - GHOST / 2)
+    if (on) y -= duct
+  }
+  hDuct(0)
+  layout.rows.forEach((keys, row) => {
+    const top = zones.length ? y : H
     const parts = pick(keys)
     const rowH = m(Math.max(0, ...parts.map((u) => u.dims.height)))
-    let x = -W / 2 + duct
+    const centers = []
+    let x = -W / 2 + left
     parts.forEach((u) => {
       add(equipment(THREE, u, colors, { color: colors.item, textColor: colors.text }), x + m(u.dims.width) / 2, y - m(u.dims.height) / 2, back + m(u.dims.depth) / 2)
+      centers.push({ key: u.key, x: x + m(u.dims.width) / 2 })
       x += m(u.dims.width + GAP_MM)
     })
     y -= rowH
-    hDuct()
+    hDuct(row + 1)
+    zones.push({ top, bottom: y, row, centers })
   })
-  const ductBottom = y
-  if (duct) for (const x of [-W / 2 + duct / 2, W / 2 - duct / 2]) add(slab(THREE, duct, H - ductBottom, duct, colors.duct, colors.edge), x, (H + ductBottom) / 2, back + duct / 2)
+  const sideH = Math.max(H - y, 0.1) // sem faixas, o fantasma lateral ainda aparece
+  ductAt('left', left || GHOST, sideH, -W / 2 + (left || GHOST) / 2, H - sideH / 2)
+  ductAt('right', right || GHOST, sideH, W / 2 - (right || GHOST) / 2, H - sideH / 2)
 
   let fx = -W / 2
   pick(layout.floor).forEach((u) => {
@@ -145,20 +178,44 @@ function buildPanel(THREE, enclosure, layout, units, colors) {
   units.filter((u) => u.dims && panelMount(u) === 'side').forEach((u, i) => {
     const standing = { ...u, dims: { ...u.dims, width: u.dims.height, height: Math.min(u.dims.width, enclosure.height * 0.8) } }
     add(equipment(THREE, standing, colors, { color: colors.item, textColor: colors.text }), (i % 2 ? 1 : -1) * (W / 2 - m(u.dims.height) / 2), H * 0.6, -D / 2)
+      .userData.key = null // régua da lateral não entra nas faixas: não arrasta
   })
-  return { group, center: new THREE.Vector3(0, H / 2, -D / 2), size: Math.max(W, H, D) }
+  // Soltar no 3D: sobre uma faixa entra nela, na posição pelo x; abaixo das faixas abre faixa nova;
+  // na altura das peças do piso (ou nos 10 cm de baixo) vai para o piso.
+  const floorTop = Math.max(0.1, ...pick(layout.floor).map((u) => m(u.dims.height)))
+  const place = (key, p) => {
+    if (p.y < 0 || p.y > H || Math.abs(p.x) > W / 2) return null
+    const zone = zones.find((z) => p.y <= z.top && p.y > z.bottom)
+    if (zone) return movePanelUnit(layout, key, { row: zone.row, index: zone.centers.filter((c) => c.key !== key && c.x < p.x).length })
+    return movePanelUnit(layout, key, p.y <= floorTop ? { floor: true } : { newRow: true })
+  }
+  return { group, center: new THREE.Vector3(0, H / 2, -D / 2), size: Math.max(W, H, D), dropZ: back, place }
 }
 
 const BUILDERS = { rack: buildRack, panel: buildPanel }
 
 // Montagem em 3D: arrastar gira, roda aproxima. Recria só o conteúdo quando a arrumação muda.
-export function EnclosureView3D({ kind, enclosure, layout, units }) {
+// Com onChangeLayout, aceita peças arrastadas da lista ao lado e as põe onde forem soltas.
+export function EnclosureView3D({ kind, enclosure, layout, units, onChangeLayout }) {
   const ref = useRef(null)
   const stage = useRef(null)
-  const latest = useRef({ kind, enclosure, layout, units })
+  const latest = useRef({ kind, enclosure, layout, units, onChangeLayout })
   const [failed, setFailed] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const accepts = (e) => onChangeLayout && e.dataTransfer.types.includes(DRAG_TYPE)
+  const dropProps = {
+    onDragOver: (e) => { if (accepts(e)) { e.preventDefault(); setDragOver(true) } },
+    onDragLeave: () => setDragOver(false),
+    onDrop: (e) => {
+      setDragOver(false)
+      if (!accepts(e)) return
+      e.preventDefault()
+      const next = stage.current?.placeAt(e.dataTransfer.getData(DRAG_TYPE), e.clientX, e.clientY)
+      if (next) onChangeLayout(next)
+    },
+  }
 
-  useEffect(() => { latest.current = { kind, enclosure, layout, units } })
+  useEffect(() => { latest.current = { kind, enclosure, layout, units, onChangeLayout } })
 
   useEffect(() => {
     let disposed = false
@@ -178,6 +235,68 @@ export function EnclosureView3D({ kind, enclosure, layout, units }) {
       const controls = new OrbitControls(view, canvas)
       let content = null
       let framedFor = null
+      let drop = null
+      const rayAt = (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect()
+        const ray = new THREE.Raycaster()
+        ray.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), view)
+        return ray
+      }
+      // Ponto da tela → ponto no plano da chapa/rack (z = dropZ).
+      const planeAt = (clientX, clientY) => rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -drop.dropZ), new THREE.Vector3())
+      // → nova arrumação com a peça solta ali (ou null fora da caixa).
+      const placeAt = (key, clientX, clientY) => {
+        const p = planeAt(clientX, clientY)
+        return p ? drop.place(key, p) : null
+      }
+      // Sob o cursor: { mesh } de um equipamento, { duct } de uma calha, { box: true } para a caixa, ou null (fundo).
+      const hitAt = (clientX, clientY) => {
+        if (!content) return null
+        // Só malhas: o limiar padrão de linha (1 m) acertaria as bordas mesmo no fundo.
+        const hit = rayAt(clientX, clientY).intersectObjects(content.children, true).find((h) => h.object.isMesh)
+        if (!hit) return null
+        if (hit.object.userData.duct) return { duct: hit.object.userData.duct }
+        let o = hit.object
+        while (o && o.userData.key === undefined) o = o.parent // a borda âmbar é filha do equipamento
+        return o?.userData.key ? { mesh: o } : { box: true }
+      }
+
+      // Apertar no fundo gira (OrbitControls); na caixa não gira; num equipamento, arrasta ele.
+      // Captura: roda antes do OrbitControls, que respeita `enabled` no pointerdown.
+      let dragging = null
+      const onPointerDown = (e) => {
+        const hit = hitAt(e.clientX, e.clientY)
+        controls.enabled = !hit
+        const { layout: l, onChangeLayout: change } = latest.current
+        if (!change || e.button !== 0) return
+        if (hit?.duct) return change(toggleDuct(l, hit.duct)) // clique na calha tira; no fantasma, põe
+        if (!hit?.mesh) return
+        dragging = { mesh: hit.mesh, z: hit.mesh.position.z }
+        canvas.setPointerCapture(e.pointerId)
+      }
+      const onPointerMove = (e) => {
+        if (!dragging) {
+          const hit = e.buttons ? null : hitAt(e.clientX, e.clientY)
+          const editable = !!latest.current.onChangeLayout
+          canvas.style.cursor = editable && hit?.mesh ? 'move' : editable && hit?.duct ? 'pointer' : hit ? 'default' : ''
+          return
+        }
+        const p = planeAt(e.clientX, e.clientY)
+        if (p) { dragging.mesh.position.set(p.x, p.y, dragging.z); render() }
+      }
+      const onPointerUp = (e) => {
+        controls.enabled = true
+        if (!dragging) return
+        const { mesh } = dragging
+        dragging = null
+        const next = placeAt(mesh.userData.key, e.clientX, e.clientY)
+        if (next) latest.current.onChangeLayout(next)
+        else rebuild() // soltou fora da caixa: volta para onde estava
+      }
+      canvas.addEventListener('pointerdown', onPointerDown, { capture: true })
+      canvas.addEventListener('pointermove', onPointerMove)
+      canvas.addEventListener('pointerup', onPointerUp)
+      canvas.addEventListener('pointercancel', onPointerUp)
 
       const render = () => {
         const { clientWidth: w, clientHeight: h } = canvas
@@ -193,7 +312,8 @@ export function EnclosureView3D({ kind, enclosure, layout, units }) {
           scene.remove(content)
           content.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((mat) => { mat?.map?.dispose(); mat?.dispose() }) })
         }
-        const built = BUILDERS[k](THREE, e, l, us, palette())
+        const built = BUILDERS[k](THREE, e, l, us, palette(), !!latest.current.onChangeLayout)
+        drop = built
         content = built.group
         scene.add(content)
         const frameKey = JSON.stringify(e)
@@ -209,8 +329,12 @@ export function EnclosureView3D({ kind, enclosure, layout, units }) {
       const resize = new ResizeObserver(render)
       resize.observe(canvas)
       rebuild()
-      stage.current = { rebuild }
+      stage.current = { rebuild, placeAt }
       cleanup = () => {
+        canvas.removeEventListener('pointerdown', onPointerDown, { capture: true })
+        canvas.removeEventListener('pointermove', onPointerMove)
+        canvas.removeEventListener('pointerup', onPointerUp)
+        canvas.removeEventListener('pointercancel', onPointerUp)
         resize.disconnect()
         controls.dispose()
         scene.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((mat) => { mat?.map?.dispose(); mat?.dispose() }) })
@@ -228,11 +352,19 @@ export function EnclosureView3D({ kind, enclosure, layout, units }) {
 
   if (failed) return <p className="text-sm text-muted-foreground">Vista 3D indisponível neste navegador.</p>
   return (
-    <canvas
-      ref={ref}
-      role="img"
-      aria-label="Montagem em 3D dos equipamentos dentro da caixa. Arraste para girar, role para aproximar."
-      className="aspect-[4/3] w-full cursor-grab touch-none rounded-xl border border-border active:cursor-grabbing"
-    />
+    <div className="flex flex-col gap-1.5">
+      <canvas
+        ref={ref}
+        role="img"
+        aria-label="Montagem em 3D dos equipamentos dentro da caixa. Arraste o fundo para girar, um equipamento para mudá-lo de lugar; role para aproximar."
+        {...dropProps}
+        className={`aspect-[4/3] w-full cursor-grab touch-none rounded-xl border active:cursor-grabbing ${dragOver ? 'border-[var(--fg-primary)] ring-2 ring-[var(--fg-primary)]' : 'border-border'}`}
+      />
+      {onChangeLayout ? (
+        <p className="text-xs text-muted-foreground">
+          Arraste um equipamento (da lista ou do próprio 3D) e solte onde ele deve ficar{kind === 'panel' ? ' (abaixo das faixas abre uma faixa nova; embaixo, vai para o piso)' : ''}. Para girar, arraste o fundo, fora do {kind === 'panel' ? 'quadro' : 'rack'}.
+        </p>
+      ) : null}
+    </div>
   )
 }

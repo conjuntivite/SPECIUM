@@ -84,3 +84,16 @@ test('searchCatalog: texto que bate com o grupo traz o grupo inteiro; senão, s�
   assert.equal(searchCatalog(catalog, '  '), catalog); // vazio = tudo
   assert.deepEqual(searchCatalog(catalog, 'xyz'), []);
 });
+
+test('addContainerCopy: + num rack/quadro cria outra caixa vazia (card novo), não ×2', async () => {
+  const { addContainerCopy, rebalanceLayout } = await load();
+  const quadro = item(1, 'Quadro', 1, { containerOpen: false });
+  const dentro = item(2, 'Fonte', 3, { containerId: 1 });
+  const r = addContainerCopy([quadro, dentro], 1, 9);
+  assert.deepEqual(r.created, { ...item(9, 'Quadro', 1), containerOpen: true });
+  assert.deepEqual(r.items, [quadro, dentro, r.created]); // equipamentos ficam no quadro original
+  assert.equal(addContainerCopy([quadro], 5, 9).created, null);
+  // caso antigo "×2" reduzido para 1: o marcador sobrando vai para a caixa nova
+  const layout = { markers: [{ id: 'a', itemId: 1 }, { id: 'b', itemId: 1 }] };
+  assert.deepEqual(rebalanceLayout(layout, 1, 9, 1).markers.map((m) => m.itemId), [1, 9]);
+});

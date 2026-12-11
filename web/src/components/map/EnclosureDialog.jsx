@@ -38,7 +38,10 @@ export function EnclosureDialog({ state, boxes, onChangeLayout, onSwapBox }) {
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
-          <EnclosureView3D kind={kind} enclosure={current.enclosure} layout={layout} units={units} />
+          {/* Fica parado enquanto a lista da direita rola (a janela é quem rola). */}
+          <div className="lg:sticky lg:top-0 lg:self-start">
+            <EnclosureView3D kind={kind} enclosure={current.enclosure} layout={layout} units={units} onChangeLayout={onChangeLayout} />
+          </div>
           <div className="flex min-w-0 flex-col gap-3 text-sm">
             <label className="flex flex-col gap-1.5">
               {kind === 'rack' ? 'Rack' : 'Quadro'}

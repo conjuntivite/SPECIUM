@@ -26,6 +26,15 @@ export function swapProduct(items, itemId, title, newId) {
   return { items: [...decremented, created], targetId: newId, created }
 }
 
+// Rack/quadro não vira "×2": cada caixa tem os próprios equipamentos dentro (e a própria montagem no
+// mapa), então + cria outra caixa do mesmo produto, vazia, num card novo (`newId`).
+export function addContainerCopy(items, itemId, newId) {
+  const item = items.find((it) => it.id === itemId)
+  if (!item) return { items, created: null }
+  const created = { ...item, id: newId, quantity: 1, containerOpen: true }
+  return { items: [...items, created], created }
+}
+
 // Categoria de um item: a que o servidor detectou (sugestões) vence; enquanto ela não chega (item recém
 // criado, ex.: troca de câmera), o título — "categoria marca modelo" (BudgetCanvas) ou só a categoria.
 // A mais longa ganha ("Câmera IP PoE" antes de "Câmera IP").

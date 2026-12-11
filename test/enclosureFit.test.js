@@ -317,10 +317,47 @@ test('quadro sem eletrocalhas: altura e largura útil não descontam os 50 mm', 
   const withDucts = { rows: [['1:0']], floor: [], edited: true };
   assert.equal(checkPanel(withDucts, units, panel(500, 700)).fits, false); // 450 > 400 de faixa útil
   const without = toggleDucts(withDucts);
-  assert.equal(without.ducts, false);
+  assert.deepEqual(without.ductSlots, []);
   assert.equal(without.edited, true);
   const verdict = checkPanel(without, units, panel(500, 700));
   assert.equal(verdict.fits, true);
   assert.match(verdict.summary, /Altura 100 de 700 mm/);
-  assert.equal(toggleDucts(without).ducts, true);
+  assert.deepEqual(toggleDucts(without).ductSlots, ['h0', 'h1', 'left', 'right']);
+});
+
+test('eletrocalhas por posição: quadro novo sem nenhuma; tirar a do meio junta duas faixas', async () => {
+  const { autoPanelLayout, checkPanel, toggleDuct } = await load();
+  const units = [plateU('1:0', 'A', 450, 100), plateU('2:0', 'B', 450, 100)];
+  const auto = autoPanelLayout(units, panel(500, 700));
+  assert.deepEqual(auto.rows, [['1:0'], ['2:0']]); // 450 + 450 não cabem lado a lado em 500
+  assert.match(checkPanel(auto, units, panel(500, 700)).summary, /Altura 200 de 700/);
+  // calha + A + B + calha: em cima e embaixo, sem a do meio
+  const layout = toggleDuct(toggleDuct(auto, 'h0'), 'h2');
+  assert.deepEqual(layout.ductSlots, ['h0', 'h2']);
+  assert.match(checkPanel(layout, units, panel(500, 700)).summary, /Altura 300 de 700/);
+  assert.deepEqual(toggleDuct(layout, 'h0').ductSlots, ['h2']);
+  // calha lateral desconta a largura útil da faixa: 450 > 500 − 50 − 50
+  assert.equal(checkPanel(toggleDuct(toggleDuct(layout, 'left'), 'right'), units, panel(500, 700)).fits, false);
+});
+
+// ---------- Peça deitada na chapa e soltura na posição (3D) ----------
+test('toggleLying: peça deitada troca altura por profundidade no veredito', async () => {
+  const { checkPanel, toggleLying } = await load();
+  const dvr = [plateU('1:0', 'DVR', 300, 250, 50)]; // em pé: 250 de altura
+  const standing = { rows: [['1:0']], floor: [], ducts: false, edited: true };
+  assert.match(checkPanel(standing, dvr, panel(500, 700)).summary, /Altura 250 de 700/);
+  const lying = toggleLying(standing, '1:0');
+  assert.deepEqual(lying.lying, ['1:0']);
+  assert.equal(lying.edited, true);
+  assert.match(checkPanel(lying, dvr, panel(500, 700, 300)).summary, /Altura 50 de 700/);
+  assert.deepEqual(toggleLying(lying, '1:0').lying, []);
+  // deitada, a altura vira profundidade: 250 > 200 do quadro
+  assert.equal(checkPanel(lying, [plateU('1:0', 'DVR', 300, 250, 50)], panel(500, 700, 200)).fits, false);
+});
+
+test('movePanelUnit: com index, entra naquela posição da faixa', async () => {
+  const { movePanelUnit } = await load();
+  const layout = { rows: [['1:0', '2:0'], ['3:0']], floor: [], edited: false };
+  assert.deepEqual(movePanelUnit(layout, '3:0', { row: 0, index: 1 }).rows, [['1:0', '3:0', '2:0'], []]);
+  assert.deepEqual(movePanelUnit(layout, '2:0', { row: 0, index: 0 }).rows, [['2:0', '1:0'], ['3:0']]);
 });
