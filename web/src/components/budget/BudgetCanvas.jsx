@@ -21,6 +21,9 @@ import { CABLES } from '@/lib/cables'
 import { FlowNode, CONTAINER_GRID, CONTAINER_FOOTER_HEIGHT } from './FlowNode'
 import { ProductPickerDialog } from './ProductPickerDialog'
 import { CatalogSearch } from './CatalogSearch'
+import { nodeDepth, resolveContainerOverlaps } from '@/lib/containerOverlaps'
+import { itemFlowKey } from '@/hooks/useBudget'
+import { flowFocus } from '@/lib/flowFocus'
 import { searchCatalog } from '@/lib/budgetItems'
 
 const nodeTypes = { confirmed: FlowNode }
@@ -33,95 +36,12 @@ function composeProductTitle(product) {
   return `${product.category} ${product.brand} ${product.model}`.trim()
 }
 
-const noop = () => {}
-
-// Quantos níveis de parentId até a raiz — usado pra desempatar containers aninhados que se
-// sobrepõem (um Rack com um DVR container dentro): o mais profundo (mais interno) é sempre o alvo
-// certo quando o ponto/node também está dentro do(s) mais externo(s).
-function nodeDepth(nodeId, nodesById) {
-  let depth = 0
-  let current = nodesById.get(nodeId)
-  while (current?.parentId) {
-    depth++
-    current = nodesById.get(current.parentId)
-  }
-  return depth
-}
-
 // Entre candidatos que se sobrepõem, pega o mais aninhado — sem isso, pegar o primeiro da lista
 // sempre resolve pro container mais externo (ele entra primeiro no array de nodes: pai antes do
 // filho), mesmo quando o clique/solto foi visualmente dentro do mais específico.
 function deepestContainer(candidates, nodesById) {
   if (!candidates.length) return null
   return candidates.reduce((deepest, cand) => (nodeDepth(cand.id, nodesById) > nodeDepth(deepest.id, nodesById) ? cand : deepest))
-}
-
-// Espaço mínimo entre dois cards que ficaram um embaixo do outro depois do ajuste.
-const SIBLING_GAP = 24
-
-// Chamado (via rAF, depois que o DOM já pintou no tamanho novo) logo depois de abrir um container —
-// o card dele cresce e pode cobrir quem está embaixo, no mesmo nível (mesmo pai, ou solto no
-// canvas). Lê o tamanho JÁ RENDERIZADO de cada node (`measured`, o React Flow mede via
-// ResizeObserver) e calcula em memória: 1) empurra pra baixo quem ficou coberto (mesma faixa
-// horizontal), 2) cresce cada container ancestral até caber a extensão real dos filhos — processando
-// do nível mais aninhado pro mais raso, porque o tamanho certo do pai só dá pra saber depois que os
-// filhos dele já assentaram (empurrados ou não). Um pai aberto tem o tamanho igual ao `containerSize`
-// do estado (é isso que o style inline força), então usar `measured` uniformemente pra todo tipo de
-// node também funciona pra eles, sem precisar de um caminho especial.
-function resolveContainerOverlaps(allNodes) {
-  const nodesById = new Map(allNodes.map((n) => [n.id, n]))
-  const groups = new Map() // parentId (ou null pro nível solto) -> nodes desse nível
-  allNodes.forEach((n) => {
-    const key = n.parentId || null
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(n)
-  })
-
-  const positionUpdates = {} // flowKey -> {x, y}
-  const sizeUpdates = {} // item.id (numérico) -> {width, height}
-  const effectiveSize = (n) => sizeUpdates[n.data.item.id] || { width: n.measured?.width || 0, height: n.measured?.height || 0 }
-  const effectiveY = (n) => (positionUpdates[n.id] ? positionUpdates[n.id].y : n.position.y)
-  const effectiveX = (n) => (positionUpdates[n.id] ? positionUpdates[n.id].x : n.position.x)
-
-  const levels = [...groups.entries()].sort((a, b) => {
-    const depthA = a[0] ? nodeDepth(a[0], nodesById) : -1
-    const depthB = b[0] ? nodeDepth(b[0], nodesById) : -1
-    return depthB - depthA
-  })
-
-  levels.forEach(([parentId, siblings]) => {
-    const sorted = [...siblings].sort((a, b) => effectiveY(a) - effectiveY(b))
-    for (let i = 1; i < sorted.length; i++) {
-      const node = sorted[i]
-      for (let j = 0; j < i; j++) {
-        const above = sorted[j]
-        const ax = effectiveX(above)
-        const { width: aw, height: ah } = effectiveSize(above)
-        const nx = effectiveX(node)
-        const { width: nw } = effectiveSize(node)
-        const overlapsX = nx < ax + aw && ax < nx + nw
-        const requiredY = effectiveY(above) + ah + SIBLING_GAP
-        if (overlapsX && effectiveY(node) < requiredY) {
-          positionUpdates[node.id] = { x: nx, y: requiredY }
-        }
-      }
-    }
-
-    if (parentId) {
-      const parent = nodesById.get(parentId)
-      if (!parent) return
-      const maxRight = Math.max(...siblings.map((s) => effectiveX(s) + effectiveSize(s).width))
-      const maxBottom = Math.max(...siblings.map((s) => effectiveY(s) + effectiveSize(s).height))
-      const requiredWidth = maxRight + CONTAINER_GRID.originX
-      const requiredHeight = maxBottom + CONTAINER_FOOTER_HEIGHT
-      const current = effectiveSize(parent)
-      if (requiredWidth > current.width || requiredHeight > current.height) {
-        sizeUpdates[parent.data.item.id] = { width: Math.max(requiredWidth, current.width), height: Math.max(requiredHeight, current.height) }
-      }
-    }
-  })
-
-  return { positionUpdates, sizeUpdates }
 }
 
 export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToProducts, readOnly }, ref) {
@@ -195,14 +115,13 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
   // Abrir um container pode fazer o card dele crescer em cima de quem está do lado — dois rAF
   // (o primeiro só garante que o commit do React já rodou, o segundo que o ResizeObserver do React
   // Flow já mediu o DOM no tamanho novo) antes de ler `measured` e resolver a sobreposição. Desfazer
-  // (ao fechar) e refazer (ao reabrir) esse ajuste é com budget.toggleContainer (ver useBudget.js).
+  // o ajuste ao fechar é com budget.toggleContainer (ver useBudget.js).
   const handleToggleContainer = useCallback((itemId) => {
-    // Só a primeira abertura na sessão precisa do auto-ajuste; fechar e reabrir volta ao layout de
-    // antes sozinho (ver toggleContainer em useBudget.js).
+    // Toda abertura reajusta; fechar desfaz o ajuste (ver toggleContainer em useBudget.js).
     if (!budget.toggleContainer(itemId)) return
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        const { positionUpdates, sizeUpdates } = resolveContainerOverlaps(getNodes())
+        const { positionUpdates, sizeUpdates } = resolveContainerOverlaps(getNodes(), itemFlowKey({ id: itemId }), { originX: CONTAINER_GRID.originX, footerHeight: CONTAINER_FOOTER_HEIGHT })
         budget.applyOpenAdjustments(itemId, positionUpdates, sizeUpdates)
       })
     })
@@ -268,11 +187,20 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
   // Aresta manual já nasce com `style.stroke` próprio (cyan, pra se diferenciar da automática
   // tracejada) — esse inline style tem mais especificidade que o `.selected` do CSS padrão do React
   // Flow, então sem isso aqui o clique seleciona (funciona, dá pra apagar) mas não SE VÊ selecionado.
-  const displayEdges = useMemo(() => edges.map((edge) => (
-    edge.selected && edge.style
+  // Card clicado: as linhas dele engrossam e animam, os cards ligados ganham contorno e o resto
+  // apaga. Clicar no fundo do canvas desfaz.
+  const [focusId, setFocusId] = useState(null)
+  const focus = useMemo(() => flowFocus(nodes, edges, focusId), [nodes, edges, focusId])
+  const displayNodes = useMemo(() => (focus
+    ? nodes.map((n) => ({ ...n, className: focus.nodeIds.has(n.id) ? 'flow-focus' : focus.keepIds.has(n.id) ? undefined : 'flow-dim' }))
+    : nodes), [nodes, focus])
+  const displayEdges = useMemo(() => edges.map((edge) => {
+    if (focus?.edgeIds.has(edge.id)) return { ...edge, animated: true, zIndex: 1000, style: { ...edge.style, strokeWidth: (edge.style?.strokeWidth ?? 2) + 4 } }
+    if (focus) return { ...edge, style: { ...edge.style, opacity: 0.15 } }
+    return edge.selected && edge.style
       ? { ...edge, style: { ...edge.style, stroke: 'var(--primary)', strokeWidth: (edge.style.strokeWidth ?? 2) + 1.5 } }
       : edge
-  )), [edges])
+  }), [edges, focus])
 
   // `nodes` (3º argumento) é todo o grupo selecionado que moveu junto, não só o card que o usuário
   // pegou pelo cursor — sem persistir a posição de cada um, os outros card do grupo "voltam" pro
@@ -376,7 +304,7 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
           className="size-full bg-flow-canvas"
         >
           <ReactFlow
-            nodes={nodes}
+            nodes={displayNodes}
             edges={displayEdges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
@@ -393,8 +321,9 @@ export const BudgetCanvas = forwardRef(function BudgetCanvas({ budget, onGoToPro
             elementsSelectable={!readOnly}
             // Sem arrastar nem selecionar (orçamento fechado), o React Flow põe pointer-events:none
             // no node inteiro e mata os botões de dentro ("Abrir/Fechar Container"). Um onNodeClick,
-            // mesmo vazio, é o que ele usa pra manter o node clicável.
-            onNodeClick={noop}
+            // (aqui ele também liga o destaque do card), é o que ele usa pra manter o node clicável.
+            onNodeClick={(event, node) => { if (!event.target.closest('button, input, select, textarea, a, [role="combobox"]')) setFocusId(node.id) }}
+            onPaneClick={() => setFocusId(null)}
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={2} color="var(--color-flow-grid)" />
             <Panel position="bottom-left" className="flex flex-col gap-1 rounded-lg border border-border bg-card/90 p-2 text-xs">

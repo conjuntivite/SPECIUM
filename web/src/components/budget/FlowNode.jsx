@@ -121,6 +121,21 @@ function NodeTitle({ item, label, clamp = false }) {
   )
 }
 
+// "Tirar do container": aparece em qualquer card que está dentro de outro — item comum ou container.
+function LeaveContainerButton({ itemId, onRemoveFromContainer }) {
+  return (
+    <button
+      type="button"
+      className="flex size-5 items-center justify-center rounded-full bg-current/15 hover:bg-current/30"
+      title="Remover do container"
+      aria-label="Remover do container"
+      onClick={() => onRemoveFromContainer(itemId)}
+    >
+      <FontAwesomeIcon icon={faArrowUpFromBracket} className="size-3" />
+    </button>
+  )
+}
+
 export function FlowNode({ data, dragging, selected }) {
   const {
     item, onRemove, onQtyChange, hasCriticalGap, isLinked,
@@ -150,9 +165,12 @@ export function FlowNode({ data, dragging, selected }) {
         <div className={`flex items-center justify-between gap-2 px-3 py-2 font-bold ${headerClass}`}>
           <NodeTitle item={item} label={shownTitle} />
           {!readOnly ? (
-            <button type="button" className="nodrag flex size-5 shrink-0 items-center justify-center rounded-full bg-current/15 hover:bg-current/30" title="Remover" onClick={() => onRemove(item.id)}>
-              <FontAwesomeIcon icon={faXmark} className="size-3" />
-            </button>
+            <span className="nodrag flex shrink-0 items-center gap-1">
+              {containedIn != null ? <LeaveContainerButton itemId={item.id} onRemoveFromContainer={onRemoveFromContainer} /> : null}
+              <button type="button" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-current/15 hover:bg-current/30" title="Remover" onClick={() => onRemove(item.id)}>
+                <FontAwesomeIcon icon={faXmark} className="size-3" />
+              </button>
+            </span>
           ) : null}
         </div>
         <QuantityRow item={item} onQtyChange={onQtyChange} readOnly={readOnly} />
@@ -204,6 +222,7 @@ export function FlowNode({ data, dragging, selected }) {
             <button type="button" className="flex size-5 items-center justify-center rounded-full bg-current/15 hover:bg-current/30" title="Fechar Container" onClick={() => onToggleContainer(item.id)}>
               <FontAwesomeIcon icon={faCompress} className="size-3" />
             </button>
+            {!readOnly && containedIn != null ? <LeaveContainerButton itemId={item.id} onRemoveFromContainer={onRemoveFromContainer} /> : null}
             {!readOnly ? (
               <button type="button" className="flex size-5 items-center justify-center rounded-full bg-current/15 hover:bg-current/30" title="Remover" onClick={() => onRemove(item.id)}>
                 <FontAwesomeIcon icon={faXmark} className="size-3" />
@@ -242,16 +261,7 @@ export function FlowNode({ data, dragging, selected }) {
         <NodeTitle item={item} label={shownTitle} />
         {!readOnly ? (
           <span className="nodrag flex shrink-0 items-center gap-1">
-            {containedIn != null ? (
-              <button
-                type="button"
-                className="flex size-5 items-center justify-center rounded-full bg-current/15 hover:bg-current/30"
-                title="Remover do container"
-                onClick={() => onRemoveFromContainer(item.id)}
-              >
-                <FontAwesomeIcon icon={faArrowUpFromBracket} className="size-3" />
-              </button>
-            ) : null}
+            {containedIn != null ? <LeaveContainerButton itemId={item.id} onRemoveFromContainer={onRemoveFromContainer} /> : null}
             <button
               type="button"
               className="flex size-5 items-center justify-center rounded-full bg-current/15 hover:bg-current/30"

@@ -434,34 +434,29 @@ export function useBudget(budgetId) {
 
   const removeFromContainer = useCallback((itemId) => moveToContainer(itemId, null), [moveToContainer])
 
-  // Abrir/fechar container não pode desarrumar o que o usuário arrumou. Duas memórias da sessão
-  // (refs: não re-renderizam nem persistem no servidor):
-  // - `seenOpenRef`: containers que já estiveram abertos. Reabrir um deles volta exatamente como
-  //   estava — o auto-ajuste de sobreposição (BudgetCanvas.jsx) NÃO roda de novo, senão ele trata a
-  //   arrumação do próprio usuário (um item encostado noutro de propósito) como sobreposição e empurra.
-  // - `openAdjustmentsRef`: por container, só o que o auto-ajuste mexeu na primeira abertura —
-  //   { positions: { flowKey: { from, to } }, sizes: { itemId: { from, to } } }. Fechar desfaz isso
-  //   (o auto-ajuste não vira via de mão única) e reabrir reaplica; em ambos só mexe no que ainda está
-  //   do jeito que o ajuste deixou (se o usuário arrastou/redimensionou depois, a mão dele vence).
-  const seenOpenRef = useRef(new Set())
+  // Abrir/fechar container não pode desarrumar o que o usuário arrumou. Toda abertura roda o
+  // auto-ajuste de novo (BudgetCanvas.jsx: empurra só quem o container aberto cobriu) com as posições
+  // de agora — cards adicionados ou arrastados depois da última abertura também abrem espaço.
+  // `openAdjustmentsRef` (ref de sessão: não re-renderiza nem persiste) guarda, por container, o que o
+  // ajuste da última abertura mexeu — { positions: { flowKey: { from, to } }, sizes: { itemId: { from, to } } }.
+  // Fechar desfaz isso e esquece; só mexe no que ainda está do jeito que o ajuste deixou (se o usuário
+  // arrastou/redimensionou depois, a mão dele vence).
   const openAdjustmentsRef = useRef(new Map())
 
-  // Devolve true quando o container está abrindo pela primeira vez na sessão e precisa do auto-ajuste
-  // (quem chama roda o ajuste e grava com `applyOpenAdjustments`).
+  // Devolve true quando o container está abrindo (quem chama roda o ajuste e grava com
+  // `applyOpenAdjustments`).
   const toggleContainer = useCallback((itemId) => {
     const current = items.find((i) => i.id === itemId)
     if (!current) return false
     const opening = current.containerOpen === false
-    const adjustment = openAdjustmentsRef.current.get(itemId)
-    if (!opening) seenOpenRef.current.add(itemId)
-    // Fechando: volta pro `from`; reabrindo com ajuste gravado: vai pro `to` de novo.
-    const [expected, target] = opening ? ['from', 'to'] : ['to', 'from']
+    const adjustment = opening ? null : openAdjustmentsRef.current.get(itemId)
+    openAdjustmentsRef.current.delete(itemId)
     if (adjustment) {
       setPositions((prev) => {
         const next = { ...prev }
         Object.entries(adjustment.positions).forEach(([key, change]) => {
-          if (!samePoint(prev[key], change[expected])) return
-          if (change[target]) next[key] = change[target]
+          if (!samePoint(prev[key], change.to)) return
+          if (change.from) next[key] = change.from
           else delete next[key] // não tinha posição gravada: volta pra posição padrão da grade
         })
         return next
@@ -469,15 +464,15 @@ export function useBudget(budgetId) {
     }
     setItems((prev) => prev.map((item) => {
       const sizeChange = adjustment?.sizes[item.id]
-      const next = sizeChange && sameSize(item.containerSize, sizeChange[expected]) ? { ...item, containerSize: sizeChange[target] || null } : item
+      const next = sizeChange && sameSize(item.containerSize, sizeChange.to) ? { ...item, containerSize: sizeChange.from || null } : item
       return item.id === itemId ? { ...next, containerOpen: !item.containerOpen } : next
     }))
-    return opening && !adjustment && !seenOpenRef.current.has(itemId)
+    return opening
   }, [items])
 
-  // Aplica o auto-ajuste da primeira abertura de `itemId` (vizinhos empurrados, containers
+  // Aplica o auto-ajuste da abertura de `itemId` (vizinhos empurrados, containers
   // crescidos — abrir um aninhado pode obrigar o pai, o avô etc. a crescer no mesmo gesto) e grava o
-  // antes/depois em `openAdjustmentsRef` pra fechar/reabrir desfazer e refazer só isso.
+  // antes/depois em `openAdjustmentsRef` pra fechar desfazer só isso.
   const applyOpenAdjustments = useCallback((itemId, positionUpdates, sizeUpdates) => {
     const record = { positions: {}, sizes: {} }
     openAdjustmentsRef.current.set(itemId, record)

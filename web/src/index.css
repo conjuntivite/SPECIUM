@@ -236,3 +236,7 @@
 @media (prefers-reduced-motion: reduce) {
   .radar-pulse, .radar-blip, .radar-blip::after, .radar-core { animation: none; }
 }
+
+/* Destaque do canvas do orçamento ao clicar num card (BudgetCanvas: flowFocus). */
+.react-flow__node.flow-focus > * { outline: 4px solid var(--fg-primary); outline-offset: 3px; }
+.react-flow__node.flow-dim { opacity: 0.25; transition: opacity 150ms; }
