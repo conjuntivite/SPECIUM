@@ -8,6 +8,8 @@ import { FlowLegend } from './FlowLegend'
 import { SuggestionsStrip } from './SuggestionsStrip'
 import { BudgetCanvas } from './BudgetCanvas'
 import { MapView } from '@/components/map/MapView'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 const PILL = 'flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-4 py-1.5 text-sm font-medium backdrop-blur transition-colors hover:bg-secondary'
 const PILL_DISABLED = 'disabled:pointer-events-none disabled:opacity-50'
@@ -56,15 +58,27 @@ export function BudgetView({ budgetId, initialStep, onBackToList, onSwitchToSear
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [step, readOnly, undo, redo])
 
-  async function handleSave() {
+  async function handleSave(then = onBackToList) {
     setSaving(true)
     try {
       await budget.save()
-      onBackToList()
+      then()
     } finally {
       setSaving(false)
     }
   }
+
+  // Sair do canvas com mudança não salva pergunta antes (salvar, descartar ou ficar). Fechar/recarregar
+  // a aba só tem o aviso padrão do navegador, que não deixa escolher salvar.
+  const [pendingLeave, setPendingLeave] = useState(null)
+  const dirty = !readOnly && budget.hasUnsavedChanges
+  const leave = (action) => (dirty ? setPendingLeave(() => action) : action())
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   function handleCancel() {
     budget.discard()
@@ -140,16 +154,16 @@ export function BudgetView({ budgetId, initialStep, onBackToList, onSwitchToSear
             <div
               className={`absolute left-0 top-full z-20 mt-2 flex flex-col items-start gap-2 overflow-hidden transition-[max-height,opacity] duration-300 ${navOpen ? 'max-h-[320px] opacity-100' : 'max-h-0 opacity-0'}`}
             >
-              <button type="button" onClick={onBackToList} className={`${PILL} whitespace-nowrap`}>
+              <button type="button" onClick={() => leave(onBackToList)} className={`${PILL} whitespace-nowrap`}>
                 <FontAwesomeIcon icon={faList} className="size-4" /> Meus orçamentos
               </button>
-              <button type="button" onClick={onSwitchToSearch} className={`${PILL} whitespace-nowrap`}>
+              <button type="button" onClick={() => leave(onSwitchToSearch)} className={`${PILL} whitespace-nowrap`}>
                 <FontAwesomeIcon icon={faMagnifyingGlass} className="size-4" /> Busca avançada por item
               </button>
-              <button type="button" onClick={onGoToProducts} className={`${PILL} whitespace-nowrap`}>
+              <button type="button" onClick={() => leave(onGoToProducts)} className={`${PILL} whitespace-nowrap`}>
                 <FontAwesomeIcon icon={faBox} className="size-4" /> Produtos
               </button>
-              <button type="button" onClick={onGoToCategories} className={`${PILL} whitespace-nowrap`}>
+              <button type="button" onClick={() => leave(onGoToCategories)} className={`${PILL} whitespace-nowrap`}>
                 <FontAwesomeIcon icon={faTag} className="size-4" /> Categorias
               </button>
             </div>
@@ -218,7 +232,7 @@ export function BudgetView({ budgetId, initialStep, onBackToList, onSwitchToSear
                   type="button"
                   disabled={!budget.items.length || saving}
                   title={!budget.items.length ? 'Adicione ao menos um equipamento no fluxo antes' : undefined}
-                  onClick={handleSave}
+                  onClick={() => handleSave()}
                   className={`${PILL} ${PILL_DISABLED} text-positive`}
                 >
                   <FontAwesomeIcon icon={faFloppyDisk} className="size-4" /> {saving ? 'Salvando...' : 'Salvar'}
@@ -256,6 +270,20 @@ export function BudgetView({ budgetId, initialStep, onBackToList, onSwitchToSear
             </p>
           </div>
         ) : null}
+
+        <Dialog open={!!pendingLeave} onOpenChange={(open) => { if (!open) setPendingLeave(null) }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Salvar as alterações?</DialogTitle>
+              <DialogDescription>Você mexeu no fluxo e ainda não salvou. Sem salvar, as alterações se perdem.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setPendingLeave(null)}>Continuar editando</Button>
+              <Button variant="destructive" onClick={() => { budget.discard(); pendingLeave(); setPendingLeave(null) }}>Sair sem salvar</Button>
+              <Button disabled={saving} onClick={() => handleSave(() => { pendingLeave(); setPendingLeave(null) })}>{saving ? 'Salvando...' : 'Salvar e sair'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {budget.priceLoading ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">

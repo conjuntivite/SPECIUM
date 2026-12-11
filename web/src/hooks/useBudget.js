@@ -271,6 +271,11 @@ export function useBudget(budgetId) {
     lastSavedRef.current = { ...lastSavedRef.current, items, positions, connections }
   }, [budgetId, items, positions, connections])
 
+  // Compara o que o Salvar gravaria (não as referências: preço buscado também troca `items`).
+  const savedSnapshot = lastSavedRef.current
+  const hasUnsavedChanges = JSON.stringify([itemsPayload(items), positions, connections])
+    !== JSON.stringify([itemsPayload(savedSnapshot.items), savedSnapshot.positions, savedSnapshot.connections])
+
   // Cancelar descarta o que foi mexido no canvas desde o último Salvar (ou desde que o orçamento
   // carregou) — volta pro snapshot, não mexe no que já está gravado no servidor.
   const discard = useCallback(() => {
@@ -736,6 +741,7 @@ export function useBudget(budgetId) {
     uploadFloorPlan,
     status,
     save,
+    hasUnsavedChanges,
     discard,
     undo,
     canUndo: undoStack.length > 0,
