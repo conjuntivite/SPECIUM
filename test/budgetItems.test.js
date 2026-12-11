@@ -67,10 +67,20 @@ test('dropItemFromLayout: remover o item apaga os marcadores dele e as linhas li
   assert.deepEqual(dropItemFromLayout({}, 9), {}); // vista vazia não quebra
 });
 
-test('filterCatalogGroups: mostra só os grupos marcados; nenhum (ou só grupos que sumiram) = tudo', async () => {
-  const { filterCatalogGroups } = await load();
-  const catalog = [{ group: 'Câmeras', items: [1] }, { group: 'Controle de acesso e alarme', items: [2] }, { group: 'Rede', items: [3] }];
-  assert.deepEqual(filterCatalogGroups(catalog, ['Controle de acesso e alarme']).map((g) => g.group), ['Controle de acesso e alarme']);
-  assert.equal(filterCatalogGroups(catalog, []), catalog);
-  assert.equal(filterCatalogGroups(catalog, ['Grupo renomeado']), catalog);
+test('searchCatalog: texto que bate com o grupo traz o grupo inteiro; senão, só as categorias com o texto', async () => {
+  const { searchCatalog } = await load();
+  const cat = (label) => ({ value: label, label });
+  const catalog = [
+    { group: 'Controle de acesso e alarme', items: [cat('Controladora'), cat('Fonte 12V Colmeia')] },
+    { group: 'Energia', items: [cat('Fonte 12V'), cat('Nobreak')] },
+    { group: 'Câmeras', items: [cat('Câmera IP')] },
+  ];
+  assert.deepEqual(searchCatalog(catalog, 'controle de acesso'), [catalog[0]]);
+  assert.deepEqual(searchCatalog(catalog, 'FONTE'), [
+    { group: 'Controle de acesso e alarme', items: [cat('Fonte 12V Colmeia')] },
+    { group: 'Energia', items: [cat('Fonte 12V')] },
+  ]);
+  assert.deepEqual(searchCatalog(catalog, 'camera'), [catalog[2]]); // sem acento
+  assert.equal(searchCatalog(catalog, '  '), catalog); // vazio = tudo
+  assert.deepEqual(searchCatalog(catalog, 'xyz'), []);
 });

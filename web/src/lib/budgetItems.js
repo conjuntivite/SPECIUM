@@ -1,3 +1,4 @@
+import { normalizeSearch } from './utils.js'
 // Trocar o produto de UMA unidade de um item do orçamento (o consultor troca o modelo da câmera no
 // Ambiente 3D). Puro: devolve os itens novos e o id do item ao qual essa unidade passa a pertencer.
 // - 1 unidade: o próprio item troca de título (preço/oferta eram do produto anterior: zera).
@@ -63,9 +64,12 @@ export function dropItemFromLayout(layout, itemId) {
 // Título do item no orçamento a partir do produto cadastrado (o mesmo de BudgetCanvas).
 export const productTitle = (product) => `${product.category} ${product.brand} ${product.model}`.trim()
 
-// Filtro de grupos dos menus "adicionar item" do canvas. Nada marcado — ou só grupos que não existem
-// mais no catálogo — mostra tudo, para o menu nunca ficar vazio.
-export function filterCatalogGroups(catalog, groups) {
-  const shown = catalog.filter((g) => groups.includes(g.group))
-  return shown.length ? shown : catalog
+// Busca dos menus "adicionar item" do canvas: texto que aparece no nome do grupo traz o grupo inteiro;
+// senão, só as categorias com o texto no nome. Ignora acento e maiúscula; vazio = tudo.
+export function searchCatalog(catalog, query) {
+  const q = normalizeSearch(query).trim()
+  if (!q) return catalog
+  return catalog
+    .map((g) => (normalizeSearch(g.group).includes(q) ? g : { ...g, items: g.items.filter((i) => normalizeSearch(i.label).includes(q)) }))
+    .filter((g) => g.items.length)
 }
